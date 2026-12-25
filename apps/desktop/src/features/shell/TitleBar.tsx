@@ -61,6 +61,7 @@ function TabButton({ tab, active, onClose }: { tab: Tab; active: boolean; onClos
         role="tab"
         aria-selected={active}
         aria-controls="tab-content"
+        aria-keyshortcuts="Delete"
         tabIndex={active ? 0 : -1}
         title={title}
         onClick={() => {
@@ -75,9 +76,10 @@ function TabButton({ tab, active, onClose }: { tab: Tab; active: boolean; onClos
         )}
         <span className="truncate">{title}</span>
       </button>
+      {/* A list of tabs may hold only tabs: the keyboard and screen readers close with Delete. */}
       <button
         type="button"
-        aria-label={`Close ${title}`}
+        aria-hidden
         title="Close tab (Ctrl+W)"
         tabIndex={-1}
         onClick={onClose}

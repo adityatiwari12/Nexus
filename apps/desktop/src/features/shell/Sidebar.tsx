@@ -16,14 +16,15 @@ import { KNOWN_FOLDERS, VOLUME_ICONS, volumeName } from "./places";
 
 function Group(props: { title: string; collapsed: boolean; children: ReactNode }) {
   return (
-    <section aria-label={props.title} className="flex flex-col gap-px">
+    // Not a region: Home has sections of the same names.
+    <div role="group" aria-label={props.title} className="flex flex-col gap-px">
       {props.collapsed ? (
         <hr className="mx-1 my-2 border-border-strong" />
       ) : (
         <h2 className="px-2 pt-4 pb-1 text-meta text-muted">{props.title}</h2>
       )}
       {props.children}
-    </section>
+    </div>
   );
 }
 

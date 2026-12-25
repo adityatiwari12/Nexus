@@ -124,6 +124,10 @@ describe("App", () => {
     const user = userEvent.setup();
     render(<App api={api} host={host} />);
     const recent = await screen.findByRole("region", { name: "Recently changed" });
+    // A screen reader tells regions apart by name, and finds only tabs in a list of tabs.
+    const regions = screen.getAllByRole("region").map((region) => region.ariaLabel);
+    expect(new Set(regions).size).toBe(regions.length);
+    expect(within(screen.getByRole("tablist")).queryAllByRole("button")).toEqual([]);
     await user.click(within(recent).getByRole("button", { name: /plan\.docx/ }));
     expect(api.opened).toHaveLength(1);
     await user.click(within(recent).getByRole("button", { name: "Show all" }));

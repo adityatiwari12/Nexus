@@ -59,13 +59,14 @@ export function Home({ places, retry }: { places: PlacesState; retry: () => void
         {/* Looks like the field it opens, which then has the focus. */}
         <button
           type="button"
-          aria-label="Search"
+          aria-keyshortcuts="Control+K"
           onClick={() => void search("")}
           className="-mt-2 mx-3 flex h-9 cursor-text items-center gap-2.5 rounded-control bg-field px-3 text-left text-muted hover:bg-pressed"
         >
           <Search size={15} strokeWidth={1.75} aria-hidden className="shrink-0" />
+          <span className="sr-only">Search, for example</span>
           <span className="truncate">PDFs from last week</span>
-          <span className="ml-auto shrink-0 text-meta">Ctrl+K</span>
+          <span aria-hidden className="ml-auto shrink-0 text-meta">Ctrl+K</span>
         </button>
         {places.status === "loading" && (
           <p role="status" className="reveal-late px-3 text-secondary">

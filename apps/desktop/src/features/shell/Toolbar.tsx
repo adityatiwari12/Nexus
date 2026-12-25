@@ -143,7 +143,7 @@ function Breadcrumbs({ edit }: { edit: () => void }) {
       {/* The empty rest of the bar edits the path, as in other browsers. */}
       <button
         type="button"
-        aria-label="Edit path"
+        aria-label={route?.kind === "home" ? undefined : "Edit path"}
         title="Edit path (Ctrl+L)"
         onClick={edit}
         className="h-7 min-w-6 flex-1 cursor-text rounded-control px-1.5 text-left text-muted"

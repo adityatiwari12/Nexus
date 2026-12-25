@@ -249,7 +249,7 @@ describe("search", () => {
       ],
     });
     const { user } = await openSearch();
-    const group = screen.getByRole("region", { name: "Collections" });
+    const group = screen.getByRole("group", { name: "Collections" });
     const names = () => within(group).getAllByRole("button").map((item) => item.textContent);
     const choose = async (item: string, command: string) => {
       const target = within(group).getByRole("button", { name: item });
