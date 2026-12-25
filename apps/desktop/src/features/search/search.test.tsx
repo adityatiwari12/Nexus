@@ -211,6 +211,25 @@ describe("search", () => {
     expect(screen.getByRole("row", { selected: true }).textContent).toContain("my report.pdf");
   });
 
+  it("picks up a change that arrives while a search is running", async () => {
+    const { user, input } = await openSearch("report");
+    let release: () => void = () => undefined;
+    api.searchGate = new Promise((resolve) => {
+      release = resolve;
+    });
+    await user.type(input, "s");
+    api.searchGate = null;
+    api.found = { entries: [makeEntry(0, { name: "late reports.pdf", folder: "D:\\" })] };
+    act(() => {
+      api.emitIndex({ ...api.indexStatus, generation: 2 });
+    });
+    await act(async () => {
+      release();
+      await Promise.resolve();
+    });
+    expect(await screen.findByText("late reports.pdf", undefined, { timeout: 3000 })).toBeTruthy();
+  });
+
   it("keeps a search in the sidebar until it is removed", async () => {
     const { user } = await openSearch("report");
     await user.click(screen.getByRole("button", { name: "Save search" }));

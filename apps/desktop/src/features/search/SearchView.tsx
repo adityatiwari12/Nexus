@@ -35,20 +35,27 @@ function useFreshResults(text: string) {
     if (!text.trim()) return;
     let timer: number | undefined;
     let seen = index.getState().status?.generation;
+    let refreshed = -Infinity;
     const refresh = () => {
       timer = undefined;
       const { renamingId, refresh: again, folder } = explorer.getState();
-      if (folder?.status === "loading") return;
-      if (renamingId !== null || document.querySelector("[role=menu], dialog[open]")) {
+      const busy =
+        folder?.status === "loading" ||
+        renamingId !== null ||
+        document.querySelector("[role=menu], dialog[open]");
+      if (busy) {
         timer = window.setTimeout(refresh, REFRESH_INTERVAL);
         return;
       }
+      refreshed = performance.now();
       void again();
     };
     const unsubscribe = index.subscribe(({ status }) => {
       if (status?.generation === seen) return;
       seen = status?.generation;
-      timer ??= window.setTimeout(refresh, REFRESH_INTERVAL);
+      // One change shows at once; many in a row show together.
+      const wait = refreshed + REFRESH_INTERVAL - performance.now();
+      timer ??= window.setTimeout(refresh, Math.max(0, wait));
     });
     return () => {
       unsubscribe();
