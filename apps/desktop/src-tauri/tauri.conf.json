@@ -42,6 +42,10 @@
     "homepage": "https://github.com/adityatiwari12/Nexus",
     "license": "MIT",
     "licenseFile": "../../../LICENSE",
+    "resources": {
+      "installer/THIRD-PARTY-NOTICES.txt": "THIRD-PARTY-NOTICES.txt",
+      "../../../LICENSE": "LICENSE.txt"
+    },
     "shortDescription": "Local-first file explorer",
     "category": "Utility",
     "icon": [
