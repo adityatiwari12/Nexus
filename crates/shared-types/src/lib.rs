@@ -7,6 +7,7 @@ mod error;
 mod listing;
 mod operation;
 mod places;
+mod search;
 
 pub use error::{ErrorCode, NexusError};
 pub use listing::{
@@ -19,3 +20,7 @@ pub use operation::{
     OperationState, PasteRequest, RenameRequest, ResolveRequest, Selection,
 };
 pub use places::{KnownFolder, KnownFolderKind, Places, Volume, VolumeKind};
+pub use search::{
+    Chip, ChipChoice, ChipKind, IndexChange, IndexRoot, IndexStatus, RootState, SearchPage,
+    SearchRequest,
+};
