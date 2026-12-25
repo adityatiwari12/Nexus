@@ -1,0 +1,31 @@
+# cargo deny check: known vulnerabilities, licenses and sources of Rust packages.
+
+[graph]
+targets = ["x86_64-pc-windows-msvc"]
+
+[advisories]
+yanked = "deny"
+
+[licenses]
+allow = [
+    "0BSD",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "MIT",
+    # Applies to the files of those packages, which Nexus does not change.
+    "MPL-2.0",
+    "Unicode-3.0",
+    "Zlib",
+    "zlib-acknowledgement",
+]
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
