@@ -13,6 +13,20 @@ pub enum KnownFolderKind {
     Videos,
 }
 
+impl KnownFolderKind {
+    /// The name the interface shows and a search can mention.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Desktop => "Desktop",
+            Self::Documents => "Documents",
+            Self::Downloads => "Downloads",
+            Self::Pictures => "Pictures",
+            Self::Music => "Music",
+            Self::Videos => "Videos",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct KnownFolder {

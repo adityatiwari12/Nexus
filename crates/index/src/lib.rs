@@ -73,6 +73,7 @@ pub struct Outcome {
     pub found: Vec<Found>,
     pub total: usize,
     pub chips: Vec<Chip>,
+    pub terms: Vec<String>,
     pub similar: bool,
     /// Whether every folder the search is limited to is searchable.
     pub scope_covered: bool,
@@ -178,6 +179,7 @@ impl Index {
             found: Vec::new(),
             total: 0,
             chips,
+            terms: query.terms.clone(),
             similar: false,
             scope_covered: scopes.is_some(),
         };

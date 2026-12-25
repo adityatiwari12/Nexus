@@ -62,6 +62,8 @@ pub struct SearchPage {
     /// The best matches, which can be paged and acted on like a folder.
     pub page: DirectoryPage,
     pub chips: Vec<Chip>,
+    /// Lowercase text that matching names contain, to point it out.
+    pub terms: Vec<String>,
     /// Every match, including any beyond the ones that can be paged.
     pub matches: u32,
     /// Nothing matched exactly; these names are spelled similarly.

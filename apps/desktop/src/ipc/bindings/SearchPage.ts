@@ -8,6 +8,10 @@ export type SearchPage = {
  */
 page: DirectoryPage, chips: Array<Chip>, 
 /**
+ * Lowercase text that matching names contain, to point it out.
+ */
+terms: Array<string>, 
+/**
  * Every match, including any beyond the ones that can be paged.
  */
 matches: number, 

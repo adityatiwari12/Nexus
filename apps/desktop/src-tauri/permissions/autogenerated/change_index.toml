@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-change-index"
+description = "Enables the change_index command without any pre-configured scope."
+commands.allow = ["change_index"]
+
+[[permission]]
+identifier = "deny-change-index"
+description = "Denies the change_index command without any pre-configured scope."
+commands.deny = ["change_index"]

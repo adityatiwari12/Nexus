@@ -1,15 +1,17 @@
 //! Every request the UI can make. Disk access runs on the blocking pool, so
 //! neither the window nor other requests wait for it.
 
-use std::{io, sync::Arc, time::Duration};
+use std::{io, path::PathBuf, sync::Arc, time::Duration};
 
 use nexus_filesystem::Browser;
+use nexus_index::{Change, Index};
 use nexus_operations::{Operations, TransferMode};
 use nexus_platform_win::FileClipboard;
 use nexus_shared_types::{
     ClipboardRequest, ClipboardState, DeleteRequest, DirectoryPage, EntryIdsRequest, EntryPosition,
-    EntryRef, ErrorCode, ListRequest, LocateRequest, NexusError, OpenRequest, Operation,
-    OperationEvent, PageRequest, PasteRequest, Places, RenameRequest, ResolveRequest, Selection,
+    EntryRef, ErrorCode, IndexChange, IndexStatus, ListRequest, LocateRequest, Location,
+    NexusError, OpenRequest, Operation, OperationEvent, PageRequest, PasteRequest, Places,
+    RenameRequest, ResolveRequest, SearchPage, SearchRequest, Selection,
 };
 use tauri::{State, WebviewWindow, async_runtime, ipc::Channel};
 
@@ -322,4 +324,78 @@ pub async fn close_window(
         .await?;
     }
     window.destroy().map_err(|_| window_gone())
+}
+
+#[tauri::command]
+pub async fn search(
+    engine: Engine<'_>,
+    index: State<'_, Arc<Index>>,
+    request: SearchRequest,
+) -> Result<SearchPage, NexusError> {
+    let (engine, index) = (Arc::clone(&engine), Arc::clone(&index));
+    blocking(move || {
+        let scope = request
+            .scope
+            .map(|path| engine.resolve(&Location::Path { path }))
+            .transpose()?;
+        let mut details = None;
+        let page = engine.list_found(
+            &request.request_id,
+            &request.view,
+            request.page_size,
+            |cancel| {
+                let mut outcome = index.search(&request.text, scope.as_deref(), cancel)?;
+                let found = std::mem::take(&mut outcome.found);
+                details = Some(outcome);
+                Ok(found)
+            },
+        )?;
+        let outcome = details.ok_or_else(|| {
+            NexusError::new(ErrorCode::IoError, "Nexus could not complete the search.")
+        })?;
+        Ok(SearchPage {
+            page,
+            chips: outcome.chips,
+            terms: outcome.terms,
+            matches: u32::try_from(outcome.total).unwrap_or(u32::MAX),
+            similar: outcome.similar,
+            scope_covered: outcome.scope_covered,
+        })
+    })
+    .await
+}
+
+/// Sends the state of the index now and whenever it changes, until another
+/// caller takes over.
+#[tauri::command]
+pub async fn watch_index(
+    index: State<'_, Arc<Index>>,
+    events: Channel<IndexStatus>,
+) -> Result<(), NexusError> {
+    index.listen(Box::new(move |status| {
+        // Fails only when the window is gone.
+        let _ = events.send(status);
+    }));
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn change_index(
+    engine: Engine<'_>,
+    index: State<'_, Arc<Index>>,
+    change: IndexChange,
+) -> Result<(), NexusError> {
+    let (engine, index) = (Arc::clone(&engine), Arc::clone(&index));
+    blocking(move || {
+        index.change(match change {
+            IndexChange::Include { location } => Change::Include(engine.resolve(&location)?),
+            IndexChange::Exclude { location } => Change::Exclude(engine.resolve(&location)?),
+            // Only compared with locations that are already known.
+            IndexChange::Remove { path } => Change::Remove(PathBuf::from(path)),
+            IndexChange::Pause => Change::Pause,
+            IndexChange::Resume => Change::Resume,
+            IndexChange::Rescan => Change::Rescan,
+        })
+    })
+    .await
 }

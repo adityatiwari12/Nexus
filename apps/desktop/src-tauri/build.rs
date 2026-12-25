@@ -22,6 +22,9 @@ const COMMANDS: &[&str] = &[
     "operation_history",
     "clear_operation_history",
     "close_window",
+    "search",
+    "watch_index",
+    "change_index",
 ];
 
 fn main() {
