@@ -345,6 +345,8 @@ Strategies: page/stream results, avoid O(N) per keystroke, lazy load icons, coal
 7. Split view, native integration, storage and duplicates. Duplicate scanner first groups by size, then hashes candidate content; only review/recycle by user command.
 8. Packaging, accessibility, security review, measured performance results, documentation and release.
 
+Decisions made along the way are in [docs/adr](docs/adr), limits in [docs/known-issues.md](docs/known-issues.md), and the release steps in [docs/release.md](docs/release.md).
+
 Unresolved decisions: name availability, supported Windows 10 and ARM64 versions, whether optional elevated provider is acceptable, document extraction dependencies and budget, default download auto-move permission threshold. Default to safe non-elevated virtual mode and opt-in content search until decisions are explicitly made.
 
 ## 17. Implementation references

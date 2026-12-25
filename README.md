@@ -2,25 +2,27 @@
 
 A local-first file explorer for Windows, built with Rust, Tauri 2 and React.
 
-**Status: early development.** You can browse, search, open and organize real files. See [the changelog](CHANGELOG.md) for what works and [the development plan](prompt.md) for what comes next.
+**Status: early development.** You can browse, search, open and organize real files. See [the changelog](CHANGELOG.md) for what works and [the known issues](docs/known-issues.md) for what does not.
 
 ## What works
 
 - Home with your Windows folders and drives, including drive capacity
-- Tabs, each with its own history
+- Tabs, each with its own history, and two folders side by side in one tab
 - Folder browsing with back, forward, up, breadcrumbs and an editable path
 - Search across the folders you choose, by name, type, size, date and place. `PDFs from last week` or `videos larger than 1 GB` become filters you can change or remove. There is no AI model: the same words always mean the same filters
 - If you turn it on, search in the text of PDF, Word, Excel, PowerPoint and plain text files. The matching passage is shown next to the name
 - If you turn it on, see which app or site your downloads came from, and let rules suggest folders for them or move them. Guesses are marked as such, files are never replaced, and every move can be undone
 - Quick Look: press Space to see text, documents and images without opening them
-- Saved searches, and results that update while files change
+- Collections: searches you keep in the sidebar, with results that update while files change
+- What takes up space in your searchable places, and files that exist more than once. Nexus compares their content and removes nothing by itself
 - A filter for the names in the current folder
 - Sorting, resizable columns, hidden items, three row heights, and lists that stay responsive with tens of thousands of files
 - Opening files in their default app, with a confirmation before downloading cloud-only files
 - Copy, move, rename, delete and new folders, for many items at once, with progress and undo. Nothing is overwritten: replaced items go to the Recycle Bin
-- Copy and paste between Nexus, Explorer and other programs
+- Copy and paste, and drag and drop, between Nexus, Explorer and other programs
+- Open folders that follow changes, and the Properties and Open with windows of Windows
 - Clear messages for missing, denied and disconnected locations
-- Light, dark and system themes
+- Light, dark and system themes, and the contrast themes of Windows
 
 Nexus makes no network requests of its own and collects no telemetry.
 
@@ -42,13 +44,13 @@ npm ci
 npm run tauri dev
 ```
 
-To build a release executable at `target\release\nexus-desktop.exe`:
+To build the program at `target\release\nexus-desktop.exe` and an installer in `target\release\bundle\nsis`:
 
 ```powershell
-npm run tauri build -- --no-bundle
+npm run tauri build
 ```
 
-There is no installer yet.
+The first build downloads NSIS, which makes the installer. Add `-- --no-bundle` to build only the program. The installer needs no administrator rights. It is not signed, so Windows warns about it. Uninstalling keeps the data of Nexus unless you choose to delete it. See [how to make a release](docs/release.md).
 
 ## Browser extension
 
@@ -93,6 +95,8 @@ cargo test --workspace
 | Ctrl+T, Ctrl+W | New tab, close tab |
 | Ctrl+Tab, Ctrl+Shift+Tab | Next, previous tab |
 | Ctrl+1 to Ctrl+8, Ctrl+9 | Go to that tab, last tab |
+| Ctrl+\ | Show two folders side by side, or one |
+| F6 | Go to the other side |
 | Ctrl+B | Show or collapse the sidebar |
 | F5, Ctrl+R | Refresh |
 | Arrows, Page Up, Page Down, Home, End | Move in the file list |
@@ -106,9 +110,11 @@ cargo test --workspace
 | Shift+Delete | Delete permanently, after confirmation |
 | Ctrl+Shift+N | New folder |
 | Enter | Open |
+| Alt+Enter | Properties |
 | Ctrl+Enter, middle click | Open folder in a new tab |
 | Menu key, Shift+F10 | Context menu |
 | Alt+Space | Window menu |
+| F1 | About Nexus, shortcuts and a problem report |
 
 ## Layout
 
@@ -124,9 +130,11 @@ cargo test --workspace
 | `crates/extract` | Reads documents in a restricted process |
 | `crates/content` | The text of documents and searches in it |
 | `crates/downloads` | Where downloads came from, and rules for them |
+| `crates/duplicates` | Finds files with the same content |
 | `crates/operations` | File operations, their journal and undo |
 | `crates/platform-win` | Windows API adapter, the only crate with `unsafe` code |
-| `docs/adr` | Architecture decisions |
+| `docs` | Architecture decisions, measurements, release plan and known issues |
+| `tools/notices` | Writes the licenses of the packages in Nexus |
 
 The [design](design.md) and [architecture](system.md) specifications describe the intended product, not its current state.
 

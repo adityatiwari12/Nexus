@@ -16,17 +16,27 @@
 - Activity, a private history of file changes that survives restarts and reports interrupted ones
 
 - Search names, types, sizes, dates and places in the folders you choose, with filters you can edit, similar spellings when nothing matches, and live results
-- Saved searches in the sidebar
+- Collections in the sidebar: searches you keep
 - Search in the text of documents, off until you turn it on
 - Quick Look for text, documents and images with Space
 - Sources: see which app or site your downloads came from and how sure that is, correct it, and search with `from ChatGPT`. Off until you turn it on
 - Rules that suggest a folder for downloads, or move them by themselves once your browser reports them as complete
 - An extension for Chrome and Edge that reports finished downloads to Nexus on the same computer
+- Two folders side by side in one tab
+- Drag and drop between folders, both sides, Explorer and other programs
+- Recently changed files and sources on Home
+- Storage: what takes up space in your searchable places
+- Duplicates: files with the same content, with a choice of which copies go to the Recycle Bin
+- Properties, Open with and Show in Explorer
+- About Nexus, with all shortcuts and details for a problem report that contain no names of your files
+- Support for the contrast themes of Windows
+- An installer that needs no administrator rights
 
 ### Changed
 
 - Space opens Quick Look; Ctrl+Space selects single items
 - Starting is faster with many searchable files: on NTFS drives only folders that changed are read again
+- Open folders on fixed drives follow changes by other programs
 - Refreshing keeps your place and selection
 - Redesigned the interface: one title bar with tabs, a single toolbar, layered neutral surfaces, colored file icons and a new logo
 - The window now opens at a size that fits laptop screens at 125% scaling
@@ -35,7 +45,8 @@
 
 - The browser extension in the Chrome and Edge stores; it has to be loaded by hand. Firefox
 - The layout of PDF and Office documents in Quick Look, which shows their text; audio, video and text in scanned pages
-- Drag and drop, merging folders, and the Properties and Open with commands
-- Automatic updates when another program changes a folder; press F5 to refresh
+- Merging folders
 - The inspector and thumbnails
-- An installer
+- A signed installer and automatic updates
+
+See [known issues](docs/known-issues.md) for all limits.

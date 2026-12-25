@@ -130,7 +130,7 @@ An original modular workspace with a restrained, airy feel.
 - Ctrl/Shift multi-select, range selection, Ctrl+A. Selection keyed by entry identity, not row index.
 - Double-click or Enter opens file through system default app; folders navigate. Space = Quick Look.
 - Right click: Open, Open with, Reveal location, Cut/Copy/Paste, Rename, Delete, Properties; native shell extensions through a tested Windows integration, not unsafe bespoke loading.
-- Split-pane: independently navigable, active-pane outline, drag/drop between panels, explicit copy/move preview.
+- Split view (Ctrl+\): two sides in one tab, each with its own path and history. An accent line marks the active one; F6 goes to the other. While files are dragged, the target is outlined and the pointer says copy or move.
 - Keep real directory mode distinct from search, saved query and smart folder modes.
 
 ### Search
@@ -149,6 +149,10 @@ Example: WhatsApp image from 24th December → Source: WhatsApp; Type: Images; D
 ### Smart collections
 
 Dynamic filtered views, never physical directories. Same file may appear in several without duplication. Pin, reorder, rename, save/edit filters. Indicate confirmed, inferred or unknown source confidence in inspector.
+
+### Storage and duplicates
+
+Storage lists the folders and files that take up the most, largest first, with a bar for their share. A folder opens its own contents. Duplicates starts only when the user asks, shows progress and can be stopped. Copies of one file stand together, and "Select extra copies" leaves one of each. Selecting every copy of a file is possible, but removing them needs a clear confirmation.
 
 ### Downloads
 
