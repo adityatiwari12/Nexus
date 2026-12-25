@@ -34,38 +34,48 @@ use windows::{
 
 use crate::shell::to_wide;
 
-/// Where the item now lies inside the Recycle Bin.
-pub type RecycleOutcome = Result<PathBuf, NexusError>;
+/// Longest path the shell's file operations reliably accept.
+const MAX_SHELL_PATH: usize = 259;
 
-/// Moves items to the Recycle Bin and reports each result in order.
+/// Moves an item to the Recycle Bin and returns where it now lies inside it.
 ///
-/// Items Windows would delete for good, for example on a network drive, are
+/// An item Windows would delete for good, for example on a network drive, is
 /// left untouched and reported as `RecycleUnavailable`.
-pub fn recycle(paths: Vec<PathBuf>) -> Vec<RecycleOutcome> {
-    let count = paths.len();
+pub fn recycle(path: &Path) -> Result<PathBuf, NexusError> {
+    if path.as_os_str().encode_wide().count() > MAX_SHELL_PATH {
+        return Err(unavailable());
+    }
+    let path = path.to_path_buf();
     // The shell expects a single-threaded COM apartment, which must not leak
     // into the calling thread.
-    let worker = thread::Builder::new()
+    thread::Builder::new()
         .name("nexus-recycle".into())
         .spawn(move || {
             // SAFETY: called once on a thread created for this purpose.
             let initialized =
                 unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) };
-            // One operation per item: a refused item must not stop the others.
-            let outcomes = paths.iter().map(|path| recycle_one(path)).collect();
+            let outcome = on_shell_thread(&path);
             if initialized.is_ok() {
                 // SAFETY: balances the initialization; no COM object is alive.
                 unsafe { CoUninitialize() };
             }
-            outcomes
-        });
-    let failure = || NexusError::new(ErrorCode::IoError, "The Recycle Bin did not respond.");
-    match worker {
-        Ok(handle) => handle
-            .join()
-            .unwrap_or_else(|_| vec![Err(failure()); count]),
-        Err(_) => vec![Err(failure()); count],
-    }
+            outcome
+        })
+        .map_err(|e| NexusError::from_io(&e))?
+        .join()
+        .unwrap_or_else(|_| {
+            Err(NexusError::new(
+                ErrorCode::IoError,
+                "The Recycle Bin did not respond.",
+            ))
+        })
+}
+
+fn unavailable() -> NexusError {
+    NexusError::new(
+        ErrorCode::RecycleUnavailable,
+        "Windows can’t move this item to the Recycle Bin.",
+    )
 }
 
 #[derive(Default)]
@@ -75,7 +85,7 @@ struct Report {
     recycled: Option<PathBuf>,
 }
 
-fn recycle_one(path: &Path) -> RecycleOutcome {
+fn on_shell_thread(path: &Path) -> Result<PathBuf, NexusError> {
     let report = Arc::new(Mutex::new(Report::default()));
     let performed = perform(path, &report);
     let report = std::mem::take(&mut *report.lock().unwrap_or_else(PoisonError::into_inner));
@@ -97,10 +107,7 @@ fn recycle_one(path: &Path) -> RecycleOutcome {
             .contains(&code)
         })
     {
-        return Err(NexusError::new(
-            ErrorCode::RecycleUnavailable,
-            "Windows can’t move this item to the Recycle Bin.",
-        ));
+        return Err(unavailable());
     }
     Err(match code {
         Some(code) => from_hresult(code),
@@ -309,18 +316,15 @@ mod tests {
         fs::create_dir(&folder).unwrap();
         fs::write(folder.join("inner.txt"), "inner").unwrap();
         let before = identity(&file).unwrap();
-        let missing = dir.path().join("missing");
 
-        let outcomes = recycle(vec![file.clone(), missing, folder.clone()]);
-
-        assert!(!file.exists() && !folder.exists());
-        assert_eq!(outcomes[1].as_ref().unwrap_err().code, ErrorCode::NotFound);
-        let recycled = outcomes[0].as_ref().unwrap();
-        assert_eq!(identity(recycled).unwrap(), before);
-        for (path, outcome) in [(&file, &outcomes[0]), (&folder, &outcomes[2])] {
-            let recycled = outcome.as_ref().unwrap();
-            rename(recycled, path).unwrap();
-            forget_recycled(recycled);
+        for path in [&file, &folder] {
+            let recycled = recycle(path).unwrap();
+            assert!(!path.exists());
+            if path == &file {
+                assert_eq!(identity(&recycled).unwrap(), before);
+            }
+            rename(&recycled, path).unwrap();
+            forget_recycled(&recycled);
         }
         assert_eq!(fs::read_to_string(&file).unwrap(), "keep me");
         assert_eq!(
@@ -340,9 +344,20 @@ mod tests {
             .share_mode(1)
             .open(&file)
             .unwrap();
-        let error = recycle(vec![file.clone()]).remove(0).unwrap_err();
+        let error = recycle(&file).unwrap_err();
         assert_eq!(error.code, ErrorCode::InUse, "{}", error.message);
         assert!(file.exists());
+    }
+
+    #[test]
+    fn missing_and_overlong_paths_are_reported() {
+        let dir = tempfile::tempdir().unwrap();
+        let code = |path: &Path| recycle(path).unwrap_err().code;
+        assert_eq!(code(&dir.path().join("missing")), ErrorCode::NotFound);
+        assert_eq!(
+            code(&dir.path().join("a".repeat(250))),
+            ErrorCode::RecycleUnavailable
+        );
     }
 
     #[test]

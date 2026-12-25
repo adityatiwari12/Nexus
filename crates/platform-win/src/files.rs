@@ -40,18 +40,18 @@ pub fn verbatim(path: &Path) -> PathBuf {
     let Some(Component::Prefix(prefix)) = path.components().next() else {
         return path.to_path_buf();
     };
-    let mut text = match prefix.kind() {
-        Prefix::Disk(_) => OsString::from(r"\\?\"),
-        Prefix::UNC(..) => {
-            let mut text = OsString::from(r"\\?\UNC\");
-            let rest: Vec<u16> = path.as_os_str().encode_wide().skip(2).collect();
-            text.push(OsString::from_wide(&rest));
-            return text.into();
-        }
+    let (start, skipped) = match prefix.kind() {
+        Prefix::Disk(_) => (r"\\?\", 0),
+        Prefix::UNC(..) => (r"\\?\UNC\", 2),
         _ => return path.to_path_buf(),
     };
-    text.push(path);
-    text.into()
+    // Windows would treat a forward slash as part of a name in this form.
+    let units: Vec<u16> = start
+        .encode_utf16()
+        .chain(path.as_os_str().encode_wide().skip(skipped))
+        .map(|unit| if unit == 0x2f { 0x5c } else { unit })
+        .collect();
+    OsString::from_wide(&units).into()
 }
 
 fn wide(path: &Path) -> io::Result<Vec<u16>> {
@@ -184,6 +184,7 @@ mod tests {
         let text = |path: &str| verbatim(Path::new(path)).display().to_string();
         assert_eq!(text(r"C:\a\b."), r"\\?\C:\a\b.");
         assert_eq!(text(r"\\server\share\a"), r"\\?\UNC\server\share\a");
+        assert_eq!(text(r"C:/a\b"), r"\\?\C:\a\b");
         assert_eq!(text(r"\\?\C:\a"), r"\\?\C:\a");
     }
 

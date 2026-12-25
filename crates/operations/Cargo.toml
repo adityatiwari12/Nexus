@@ -1,0 +1,23 @@
+[package]
+name = "nexus-operations"
+description = "File operations with conflicts, cancellation, a durable journal and undo"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+nexus-filesystem.workspace = true
+nexus-platform-win.workspace = true
+nexus-shared-types.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true
