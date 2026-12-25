@@ -42,7 +42,7 @@ pub fn open_with_default_app(path: &Path) -> Result<(), NexusError> {
 }
 
 /// Converts without loss and refuses NUL, which would truncate the path.
-fn to_wide(text: &OsStr) -> Result<Vec<u16>, NexusError> {
+pub(crate) fn to_wide(text: &OsStr) -> Result<Vec<u16>, NexusError> {
     let mut wide: Vec<u16> = text.encode_wide().collect();
     if wide.contains(&0) {
         return Err(NexusError::new(

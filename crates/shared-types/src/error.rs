@@ -17,6 +17,13 @@ pub enum ErrorCode {
     /// Opening the file would download it from a cloud provider.
     HydrationRequired,
     Unsupported,
+    /// Another item already has this name.
+    Conflict,
+    /// Another program has the item open.
+    InUse,
+    DiskFull,
+    /// Windows would delete the item for good instead of recycling it.
+    RecycleUnavailable,
     Cancelled,
     IoError,
 }
@@ -46,6 +53,9 @@ impl NexusError {
             Some(5) => ErrorCode::AccessDenied,
             // Not ready, unreachable network path or name, device removed.
             Some(21 | 53 | 55 | 59 | 64 | 67 | 1167 | 1231) => ErrorCode::Offline,
+            Some(32 | 33) => ErrorCode::InUse,
+            Some(39 | 112 | 1295) => ErrorCode::DiskFull,
+            Some(80 | 183) => ErrorCode::Conflict,
             Some(123 | 161) => ErrorCode::InvalidPath,
             Some(267) => ErrorCode::NotADirectory,
             _ => match error.kind() {
@@ -60,6 +70,9 @@ impl NexusError {
             ErrorCode::AccessDenied => "Your Windows account does not have permission.",
             ErrorCode::Offline => "Reconnect the drive or network location, then try again.",
             ErrorCode::InvalidPath => "Windows does not accept this path.",
+            ErrorCode::InUse => "Close the program that has it open, then try again.",
+            ErrorCode::DiskFull => "There is not enough free space.",
+            ErrorCode::Conflict => "An item with this name already exists.",
             ErrorCode::NotADirectory => "This path does not lead to a folder.",
             _ => {
                 return Self::new(
@@ -91,7 +104,10 @@ mod tests {
         assert_eq!(code(21), ErrorCode::Offline); // ERROR_NOT_READY
         assert_eq!(code(53), ErrorCode::Offline); // ERROR_BAD_NETPATH
         assert_eq!(code(67), ErrorCode::Offline); // ERROR_BAD_NET_NAME
+        assert_eq!(code(32), ErrorCode::InUse); // ERROR_SHARING_VIOLATION
+        assert_eq!(code(112), ErrorCode::DiskFull); // ERROR_DISK_FULL
         assert_eq!(code(123), ErrorCode::InvalidPath); // ERROR_INVALID_NAME
+        assert_eq!(code(183), ErrorCode::Conflict); // ERROR_ALREADY_EXISTS
         assert_eq!(code(267), ErrorCode::NotADirectory); // ERROR_DIRECTORY
     }
 

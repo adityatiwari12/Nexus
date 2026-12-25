@@ -12,11 +12,15 @@ publish.workspace = true
 nexus-shared-types.workspace = true
 
 [target.'cfg(windows)'.dependencies]
+windows-core = "0.101.0"
 windows = { version = "0.101.0", features = [
     "Win32_Foundation",
     "Win32_Storage_FileSystem",
     "Win32_System_Com",
+    "Win32_System_DataExchange",
     "Win32_System_Diagnostics_Debug",
+    "Win32_System_Memory",
+    "Win32_System_Ole",
     "Win32_System_Registry",
     "Win32_System_WindowsProgramming",
     "Win32_UI_Shell",
@@ -25,6 +29,7 @@ windows = { version = "0.101.0", features = [
 
 [dev-dependencies]
 tempfile.workspace = true
+windows = { version = "0.101.0", features = ["Win32_Security", "Win32_System_StationsAndDesktops"] }
 
 [lints]
 workspace = true
