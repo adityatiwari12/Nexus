@@ -68,7 +68,7 @@ function Row({ item, largest, open }: { item: StorageItem; largest: number; open
         </span>
         <span aria-hidden className="block h-1.5 @max-[560px]:hidden">
           <span
-            className="block h-full min-w-px rounded-full bg-accent-solid"
+            className="share-bar block h-full min-w-px rounded-full bg-accent-solid"
             style={{ width: `${share}%` }}
           />
         </span>

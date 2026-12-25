@@ -12,16 +12,16 @@ use nexus_operations::{Operations, TransferMode};
 use nexus_platform_win::FileClipboard;
 use nexus_shared_types::{
     AssignRequest, ClipboardRequest, ClipboardState, ContentChange, ContentStatus, CopiesRequest,
-    DeleteRequest, DirectoryPage, DownloadRule, DownloadsChange, DownloadsRequest, DownloadsStatus,
-    DragEvent, DropRequest, DuplicatesChange, DuplicatesRequest, DuplicatesStatus, EntryIdsRequest,
-    EntryPosition, EntryRef, ErrorCode, ExcerptsRequest, IndexChange, IndexStatus, ListRequest,
-    LocateRequest, Location, NexusError, OpenRequest, Operation, OperationEvent, PageRequest,
-    PasteRequest, Places, Preview, PreviewRequest, RenameRequest, ResolveRequest, RulePreview,
-    SearchPage, SearchRequest, Selection, ShellAction, ShellRequest, StorageReport,
+    DeleteRequest, Diagnostics, DirectoryPage, DownloadRule, DownloadsChange, DownloadsRequest,
+    DownloadsStatus, DragEvent, DropRequest, DuplicatesChange, DuplicatesRequest, DuplicatesStatus,
+    EntryIdsRequest, EntryPosition, EntryRef, ErrorCode, ExcerptsRequest, IndexChange, IndexStatus,
+    ListRequest, LocateRequest, Location, NexusError, OpenRequest, Operation, OperationEvent,
+    PageRequest, PasteRequest, Places, Preview, PreviewRequest, RenameRequest, ResolveRequest,
+    RulePreview, SearchPage, SearchRequest, Selection, ShellAction, ShellRequest, StorageReport,
     TransferRequest, WatchRequest,
 };
 use tauri::{
-    State, WebviewWindow, async_runtime,
+    AppHandle, Manager, State, WebviewWindow, async_runtime,
     ipc::{Channel, Response},
 };
 
@@ -803,4 +803,16 @@ pub async fn extra_copies(
 #[tauri::command]
 pub async fn whole_groups(engine: Engine<'_>, selection: Selection) -> Result<u32, NexusError> {
     engine.whole_groups(&selection)
+}
+
+#[tauri::command]
+pub async fn diagnostics(app: AppHandle) -> Result<Diagnostics, NexusError> {
+    let version = app.package_info().version.to_string();
+    let folder = app.path().app_local_data_dir().map_err(|_| {
+        NexusError::new(
+            ErrorCode::IoError,
+            "Windows did not say where Nexus keeps its data.",
+        )
+    })?;
+    blocking(move || Ok(crate::diagnostics::collect(version, &folder))).await
 }

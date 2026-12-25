@@ -210,3 +210,38 @@
   background: var(--danger-solid);
   color: var(--accent-solid-text);
 }
+
+/* Windows contrast themes replace backgrounds, so state needs system colors. */
+@media (forced-colors: active) {
+  [aria-selected="true"],
+  [aria-pressed="true"],
+  [aria-current="page"],
+  [data-highlighted] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  [aria-selected="true"] *,
+  [aria-current="page"] *,
+  [data-highlighted] * {
+    color: HighlightText;
+  }
+
+  [role="meter"],
+  [role="progressbar"] {
+    outline: 1px solid CanvasText;
+  }
+
+  [role="meter"] > *,
+  [role="progressbar"] > *,
+  .share-bar {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+
+  /* The side that has the focus is otherwise marked by a shadow. */
+  [data-pane="active"]:not(:only-child) {
+    border-top: 2px solid Highlight;
+  }
+}

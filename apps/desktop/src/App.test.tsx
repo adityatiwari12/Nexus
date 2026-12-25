@@ -130,6 +130,20 @@ describe("App", () => {
     expect(await screen.findByRole("grid", { name: "Search results" })).toBeTruthy();
   });
 
+  it("shows shortcuts, and a report without names or paths", async () => {
+    const user = await openDownloads();
+    await user.keyboard("{F1}");
+    const dialog = await screen.findByRole("dialog", { name: "Nexus 0.1.0" });
+    expect(within(dialog).getByText(/takes up 3 KB/)).toBeTruthy();
+    expect(within(dialog).getByText("Go to the other side")).toBeTruthy();
+    await user.click(within(dialog).getByRole("button", { name: "Copy details for a report" }));
+    await within(dialog).findByText(/Copied/);
+    const report = await navigator.clipboard.readText();
+    expect(report).toContain("Windows build 26300.1");
+    expect(report).toContain("ready, 1000 items");
+    expect(report).not.toMatch(/Users|Downloads|[A-Z]:\\/);
+  });
+
   it("shows real places on Home", async () => {
     render(<App api={api} host={host} />);
     expect(screen.getByRole("heading", { name: "Home" })).toBeTruthy();

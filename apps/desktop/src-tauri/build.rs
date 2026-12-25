@@ -47,6 +47,7 @@ const COMMANDS: &[&str] = &[
     "list_duplicates",
     "extra_copies",
     "whole_groups",
+    "diagnostics",
     "shell_action",
 ];
 

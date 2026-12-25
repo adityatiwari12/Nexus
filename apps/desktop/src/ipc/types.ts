@@ -9,6 +9,7 @@ export type { ContentChange } from "./bindings/ContentChange";
 export type { ContentStatus } from "./bindings/ContentStatus";
 export type { CopiesRequest } from "./bindings/CopiesRequest";
 export type { DeleteRequest } from "./bindings/DeleteRequest";
+export type { Diagnostics } from "./bindings/Diagnostics";
 export type { DirectoryPage } from "./bindings/DirectoryPage";
 export type { DownloadRule } from "./bindings/DownloadRule";
 export type { DownloadsChange } from "./bindings/DownloadsChange";

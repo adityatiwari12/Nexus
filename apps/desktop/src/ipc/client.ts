@@ -6,6 +6,7 @@ import type {
   ContentChange,
   ContentStatus,
   DeleteRequest,
+  Diagnostics,
   DirectoryPage,
   DownloadRule,
   DownloadsChange,
@@ -109,6 +110,8 @@ export interface NexusApi {
   extraCopies(request: CopiesRequest): Promise<number[]>;
   /** How many files a selection has every copy of. */
   wholeGroups(selection: Selection): Promise<number>;
+  /** Facts about Nexus itself, for a report about a problem. */
+  diagnostics(): Promise<Diagnostics>;
   /** Opens a window of Windows about the selection. */
   shellAction(request: ShellRequest): Promise<void>;
 }
@@ -161,6 +164,7 @@ export const tauriApi: NexusApi = {
   listDuplicates: (request) => invoke("list_duplicates", { request }),
   extraCopies: (request) => invoke("extra_copies", { request }),
   wholeGroups: (selection) => invoke("whole_groups", { selection }),
+  diagnostics: () => invoke("diagnostics"),
   shellAction: (request) => invoke("shell_action", { request }),
 };
 

@@ -1,4 +1,4 @@
-import { ChartPie, History, House, Inbox, Search, SunMoon } from "lucide-react";
+import { ChartPie, History, House, Inbox, Info, Search, SunMoon } from "lucide-react";
 import { type ReactNode, useRef } from "react";
 import { DropdownMenu, dropdownParts as Menu } from "../../components/menu";
 import { ResizeHandle } from "../../components/ResizeHandle";
@@ -61,9 +61,10 @@ interface Props {
   places: PlacesState;
   collapsed: boolean;
   showActivity: () => void;
+  showAbout: () => void;
 }
 
-export function Sidebar({ places, collapsed, showActivity }: Props) {
+export function Sidebar({ places, collapsed, showActivity, showAbout }: Props) {
   const width = usePreferences((s) => s.sidebarWidth);
   const setWidth = usePreferences((s) => s.setSidebarWidth);
   const route = useExplorer((s) => s.history.entries[s.history.index]);
@@ -177,6 +178,13 @@ export function Sidebar({ places, collapsed, showActivity }: Props) {
           onClick={showActivity}
         />
         <ThemeMenu collapsed={collapsed} />
+        <Item
+          icon={Info}
+          label="About and shortcuts"
+          active={false}
+          collapsed={collapsed}
+          onClick={showAbout}
+        />
       </div>
       {!collapsed && (
         <ResizeHandle

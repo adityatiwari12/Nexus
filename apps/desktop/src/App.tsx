@@ -1,4 +1,5 @@
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { AboutDialog } from "./features/about/AboutDialog";
 import { DownloadsView } from "./features/downloads/DownloadsView";
 import { Explorer } from "./features/explorer/Explorer";
 import { findSpot, focusField, focusFileList } from "./features/explorer/focus";
@@ -67,7 +68,12 @@ function useTheme() {
   }, [theme]);
 }
 
-function useShortcuts(host: WindowApi, editAddress: () => void, closeTab: (id: number) => void) {
+function useShortcuts(
+  host: WindowApi,
+  editAddress: () => void,
+  closeTab: (id: number) => void,
+  showAbout: () => void,
+) {
   const tabs = useTabsStore();
   const operations = useOperationsStore();
   useEffect(() => {
@@ -89,6 +95,7 @@ function useShortcuts(host: WindowApi, editAddress: () => void, closeTab: (id: n
         "Alt+ArrowUp": () => void explorer.up(),
         "Alt+ ": () => void host.showMenu(false),
         // Also stops WebView2 from reloading the whole interface.
+        F1: showAbout,
         F5: () => void explorer.refresh(),
         "Ctrl+r": () => void explorer.refresh(),
         "Ctrl+l": editAddress,
@@ -152,7 +159,7 @@ function useShortcuts(host: WindowApi, editAddress: () => void, closeTab: (id: n
     return () => {
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [tabs, operations, host, editAddress, closeTab]);
+  }, [tabs, operations, host, editAddress, closeTab, showAbout]);
 }
 
 function usePlaces(api: NexusApi): [PlacesState, () => void] {
@@ -275,6 +282,10 @@ function Shell({ api, host }: { api: NexusApi; host: WindowApi }) {
   const showActivity = useCallback(() => {
     setShowingActivity(true);
   }, []);
+  const [showingAbout, setShowingAbout] = useState(false);
+  const showAbout = useCallback(() => {
+    setShowingAbout(true);
+  }, []);
   const [showingLocations, setShowingLocations] = useState(false);
   const showLocations = useCallback(() => {
     setShowingLocations(true);
@@ -283,7 +294,7 @@ function Shell({ api, host }: { api: NexusApi; host: WindowApi }) {
   useEngineState();
   useFileOperations();
   useDrops();
-  useShortcuts(host, editAddress, closeTab);
+  useShortcuts(host, editAddress, closeTab, showAbout);
   // Switching sides with the keyboard takes the focus along.
   const lastTab = useRef(tabId);
   useEffect(() => {
@@ -298,7 +309,12 @@ function Shell({ api, host }: { api: NexusApi; host: WindowApi }) {
     <div className="flex h-full flex-col bg-frame">
       <TitleBar host={host} closeTab={closeTab} inset={collapsed ? 48 : sidebarWidth} />
       <div className="flex min-h-0 flex-1">
-        <Sidebar places={places} collapsed={collapsed} showActivity={showActivity} />
+        <Sidebar
+          places={places}
+          collapsed={collapsed}
+          showActivity={showActivity}
+          showAbout={showAbout}
+        />
         <div
           id="tab-content"
           role="tabpanel"
@@ -349,6 +365,13 @@ function Shell({ api, host }: { api: NexusApi; host: WindowApi }) {
           places={places}
           close={() => {
             setShowingLocations(false);
+          }}
+        />
+      )}
+      {showingAbout && (
+        <AboutDialog
+          close={() => {
+            setShowingAbout(false);
           }}
         />
       )}

@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod diagnostics;
 mod drops;
 mod live;
 mod preview;
@@ -152,6 +153,7 @@ fn main() {
             commands::list_duplicates,
             commands::extra_copies,
             commands::whole_groups,
+            commands::diagnostics,
             commands::shell_action,
         ])
         .run(context)

@@ -22,6 +22,7 @@ nexus-operations.workspace = true
 nexus-platform-win.workspace = true
 nexus-shared-types.workspace = true
 tauri = { version = "2.13.1", features = [] }
+windows-registry = "0.101.0"
 
 [dev-dependencies]
 tempfile.workspace = true

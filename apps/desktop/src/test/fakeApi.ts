@@ -6,6 +6,7 @@ import type {
   ContentChange,
   ContentStatus,
   DeleteRequest,
+  Diagnostics,
   DirectoryPage,
   DownloadRule,
   DownloadsChange,
@@ -410,6 +411,19 @@ export class FakeApi implements NexusApi {
     const left = entries.filter(({ id }) => !entryIds.includes(id)).map(({ group }) => group);
     const all = new Set(entries.map(({ group }) => group));
     return Promise.resolve([...all].filter((group) => !left.includes(group)).length);
+  }
+
+  diagnostics(): Promise<Diagnostics> {
+    return Promise.resolve({
+      version: "0.1.0",
+      windows: "26300.1",
+      webView: "150.0",
+      dataFolder: "C:\\Users\\t\\AppData\\Local\\nexus",
+      data: [
+        { name: "index.db", bytes: 2048 },
+        { name: "content", bytes: 1024 },
+      ],
+    });
   }
 
   /** The listing each pane shows, and how to report a change in it. */
