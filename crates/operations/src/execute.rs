@@ -42,6 +42,8 @@ pub enum Work {
         folder: PathBuf,
         items: Vec<Item>,
         allow_hydration: bool,
+        /// Decides about names that are taken, instead of the user.
+        conflicts: Option<ConflictAction>,
     },
     Recycle(Vec<Item>),
     Delete(Vec<Item>),
@@ -177,12 +179,13 @@ impl Run<'_> {
                 folder,
                 items,
                 allow_hydration,
+                conflicts,
             } => Transfer {
                 lineage: lineage(&folder),
                 mode,
                 folder,
                 allow_hydration,
-                standing: None,
+                standing: conflicts,
             }
             .run(self, &items),
             Work::Recycle(items) => self.each(&items, |run, position, item| {

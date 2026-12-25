@@ -30,6 +30,11 @@ const COMMANDS: &[&str] = &[
     "excerpts",
     "preview",
     "preview_image",
+    "watch_downloads",
+    "change_downloads",
+    "list_downloads",
+    "assign_source",
+    "preview_rule",
 ];
 
 fn main() {

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-change-downloads"
+description = "Enables the change_downloads command without any pre-configured scope."
+commands.allow = ["change_downloads"]
+
+[[permission]]
+identifier = "deny-change-downloads"
+description = "Denies the change_downloads command without any pre-configured scope."
+commands.deny = ["change_downloads"]

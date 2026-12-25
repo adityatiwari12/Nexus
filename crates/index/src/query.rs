@@ -1,11 +1,16 @@
-use std::{cmp::Reverse, collections::HashMap, num::NonZero, thread};
+use std::{
+    cmp::Reverse,
+    collections::{HashMap, HashSet},
+    num::NonZero,
+    thread,
+};
 
 use nexus_filesystem::{CancelFlag, filetime_from_ms};
 use nexus_search::{Matcher, Query, Range};
 use nexus_shared_types::NexusError;
 
-use crate::TextMatch;
 use crate::tree::{NONE, Record, Tree};
+use crate::{FileKey, Known, TextMatch};
 
 /// Below this, starting threads costs more than it saves.
 const MIN_PER_THREAD: usize = 50_000;
@@ -43,6 +48,8 @@ struct Search<'a> {
     similar: bool,
     /// How well the text of these files matches. The best is the first.
     texts: HashMap<TextMatch, i64>,
+    /// The files known to be from each source of the query.
+    from: &'a [HashSet<FileKey>],
 }
 
 /// Remembers answers that depend only on the folder an item is in.
@@ -104,8 +111,15 @@ impl Search<'_> {
         } else {
             return None;
         };
-        let from_source = |hint: &str| name.contains(hint);
-        if !query.sources.iter().all(|s| from_source(s.hint))
+        let key = (record.file_id, record.created);
+        let is_from = |(position, source): (usize, &nexus_search::From)| {
+            name.contains(&source.hint)
+                || self
+                    .from
+                    .get(position)
+                    .is_some_and(|files| files.contains(&key))
+        };
+        if !query.sources.iter().enumerate().all(is_from)
             && !self.folder_has_source(record.parent, folders)
         {
             return None;
@@ -122,7 +136,7 @@ impl Search<'_> {
         while let Some(record) = self.tree.get(current) {
             let name = self.tree.lower_name(record);
             for (found, source) in found.iter_mut().zip(&self.query.sources) {
-                *found |= name.contains(source.hint);
+                *found |= name.contains(&source.hint);
             }
             current = record.parent;
         }
@@ -197,7 +211,7 @@ impl Search<'_> {
 pub fn run(
     tree: &Tree,
     query: &Query,
-    texts: &[TextMatch],
+    known: &Known,
     scopes: &[u32],
     limit: usize,
     cancel: &CancelFlag,
@@ -214,7 +228,13 @@ pub fn run(
         endings: query.extensions.iter().map(|e| format!(".{e}")).collect(),
         scopes,
         similar: false,
-        texts: texts.iter().copied().zip((0..).map(|i: i64| -i)).collect(),
+        from: &known.sources,
+        texts: known
+            .texts
+            .iter()
+            .copied()
+            .zip((0..).map(|i: i64| -i))
+            .collect(),
     };
     let mut hits = search.run(cancel)?;
     if hits.is_empty() && search.matcher.can_be_similar() {

@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use crate::FileSource;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
 #[ts(export)]
@@ -117,6 +119,8 @@ pub struct Entry {
     pub cloud_only: bool,
     /// Found by its text, not by its name.
     pub in_text: bool,
+    /// Where it was downloaded from. Only set in the list of downloads.
+    pub source: Option<FileSource>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]

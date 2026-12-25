@@ -2,9 +2,9 @@ use jiff::{civil::Date, tz::TimeZone};
 use nexus_shared_types::{Chip, ChipChoice, ChipKind};
 
 use crate::{
-    Range,
+    Range, Source,
     date::{self, Field},
-    kind, size,
+    is_host, kind, size,
 };
 
 /// Longer than any useful search; keeps matching cheap.
@@ -25,28 +25,14 @@ pub struct Context<'a> {
     pub places: &'a [Place],
 }
 
-/// An app or site files are known to come from.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Source {
-    pub label: &'static str,
-    /// Text in the name of the file, or of a folder it is in.
-    pub hint: &'static str,
+/// Where files should come from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct From {
+    /// A [`Source`] label, or a host name.
+    pub label: String,
+    /// Lowercase text in the name of the file, or of a folder it is in.
+    pub hint: String,
 }
-
-const SOURCES: &[Source] = &[
-    Source {
-        label: "WhatsApp",
-        hint: "whatsapp",
-    },
-    Source {
-        label: "ChatGPT",
-        hint: "chatgpt",
-    },
-    Source {
-        label: "Telegram",
-        hint: "telegram",
-    },
-];
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Query {
@@ -63,7 +49,7 @@ pub struct Query {
     pub modified: Range<i64>,
     pub created: Range<i64>,
     pub size: Range<u64>,
-    pub sources: Vec<Source>,
+    pub sources: Vec<From>,
     /// The folder to stay in, from a phrase such as "in Downloads".
     pub place: Option<String>,
 }
@@ -297,16 +283,32 @@ impl Parser<'_> {
 
     fn source(&mut self, tokens: &[Token]) -> Option<usize> {
         let skip = usize::from(tokens[0].word() == Some("from"));
+        let explicit = skip == 1;
         let word = tokens.get(skip)?.word()?;
-        let source = SOURCES.iter().find(|source| source.hint == word)?;
-        self.query.sources.push(*source);
-        let label = format!("From {}, judging by names", source.label);
-        self.chip(ChipKind::Source, label, &tokens[..=skip]).note = Some(format!(
-            "Nexus does not record where files come from yet. This shows files whose name or \
-             folder mentions {}.",
-            source.label
+        let pair = tokens
+            .get(skip + 1)
+            .and_then(Token::word)
+            .map(|next| format!("{word} {next}"));
+        let named = |word: &str| Source::named(word, explicit);
+        let (label, hint, used) = if let Some(source) = pair.as_deref().and_then(named) {
+            (source.label, source.hint, skip + 2)
+        } else if let Some(source) = named(word) {
+            (source.label, source.hint, skip + 1)
+        } else if explicit && is_host(word) {
+            let word = word.strip_prefix("www.").unwrap_or(word);
+            (word, word, skip + 1)
+        } else {
+            return None;
+        };
+        self.query.sources.push(From {
+            label: label.to_owned(),
+            hint: hint.to_owned(),
+        });
+        self.chip(ChipKind::Source, format!("From {label}"), &tokens[..used])
+            .note = Some(format!(
+            "Files whose name or folder has “{hint}”, and downloads Nexus knows are from {label}."
         ));
-        Some(skip + 1)
+        Some(used)
     }
 
     fn exclusion(&mut self, tokens: &[Token]) -> Option<usize> {
@@ -460,11 +462,25 @@ mod tests {
     }
 
     #[test]
+    fn sources_need_from_unless_the_word_is_unmistakable() {
+        assert_eq!(label("from claude"), "From Claude");
+        assert_eq!(label("pdf from Google Drive"), "PDF | From Google Drive");
+        assert_eq!(label("from www.example.com"), "From example.com");
+        assert_eq!(
+            parsed("from www.example.com").query.sources[0].hint,
+            "example.com"
+        );
+        assert_eq!(parsed("claude notes").query.terms, ["claude", "notes"]);
+        assert!(parsed("from report.pdf.").query.sources.is_empty());
+        assert!(parsed("\"from example.com\"").query.sources.is_empty());
+    }
+
+    #[test]
     fn understands_the_other_documented_examples() {
         assert_eq!(label("PDFs from yesterday"), "PDF | Modified 24 Dec 2026");
         assert_eq!(
             label("ChatGPT documents downloaded last week"),
-            "From ChatGPT, judging by names | Documents | Modified 14 Dec 2026 to 20 Dec 2026"
+            "From ChatGPT | Documents | Modified 14 Dec 2026 to 20 Dec 2026"
         );
         assert_eq!(
             label("videos larger than 1 GB"),

@@ -4,6 +4,7 @@
 //! into `apps/desktop/src/ipc/bindings`. CI fails if they are out of date.
 
 mod content;
+mod downloads;
 mod error;
 mod listing;
 mod operation;
@@ -13,6 +14,10 @@ mod search;
 pub use content::{
     ContentChange, ContentState, ContentStatus, ExcerptsRequest, Preview, PreviewRequest,
     UnreadCounts,
+};
+pub use downloads::{
+    AssignRequest, BrowserLink, Confidence, DownloadRule, DownloadsChange, DownloadsRequest,
+    DownloadsStatus, FileSource, FileType, Proposal, RuleMode, RulePreview, SourceCount,
 };
 pub use error::{ErrorCode, NexusError};
 pub use listing::{

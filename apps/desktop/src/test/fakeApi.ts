@@ -41,6 +41,7 @@ export function makeEntry(id: number, overrides: Partial<Entry> = {}): Entry {
     link: false,
     cloudOnly: false,
     inText: false,
+    source: null,
     ...overrides,
   };
 }

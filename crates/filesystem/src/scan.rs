@@ -10,7 +10,7 @@ use std::{
     },
 };
 
-use nexus_shared_types::{ErrorCode, NexusError};
+use nexus_shared_types::{ErrorCode, FileSource, NexusError};
 
 const ATTRIBUTE_HIDDEN: u32 = 0x2;
 const ATTRIBUTE_DIRECTORY: u32 = 0x10;
@@ -69,6 +69,7 @@ pub struct RawEntry {
     pub folder: Option<Arc<Path>>,
     /// Found by its text, not by its name.
     pub in_text: bool,
+    pub source: Option<FileSource>,
 }
 
 impl RawEntry {
@@ -98,6 +99,7 @@ impl RawEntry {
             created: metadata.creation_time(),
             folder: None,
             in_text: false,
+            source: None,
         })
     }
 }

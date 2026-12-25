@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-watch-downloads"
+description = "Enables the watch_downloads command without any pre-configured scope."
+commands.allow = ["watch_downloads"]
+
+[[permission]]
+identifier = "deny-watch-downloads"
+description = "Denies the watch_downloads command without any pre-configured scope."
+commands.deny = ["watch_downloads"]

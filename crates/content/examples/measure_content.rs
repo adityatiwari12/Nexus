@@ -17,7 +17,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     use nexus_content::Content;
     use nexus_filesystem::CancelFlag;
-    use nexus_index::{Change, Index, Options};
+    use nexus_index::{Change, Index, Known, Options};
     use nexus_shared_types::ContentState;
 
     const EXTRACT: &str = "--extract-text";
@@ -59,8 +59,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mut matches = 0;
         for _ in 0..RUNS {
             let start = Instant::now();
-            let found = index.search_with(word, None, &CancelFlag::default(), |query| {
-                content.search(query)
+            let found = index.search_with(word, None, &CancelFlag::default(), |query| Known {
+                texts: content.search(query),
+                ..Known::default()
             })?;
             times.push(start.elapsed());
             matches = found.total;

@@ -12,7 +12,7 @@ use std::{
 
 use nexus_content::Content;
 use nexus_filesystem::CancelFlag;
-use nexus_index::{Change, Index, Options};
+use nexus_index::{Change, Index, Known, Options};
 use nexus_shared_types::ContentState;
 use tempfile::TempDir;
 
@@ -74,8 +74,9 @@ impl Fixture {
     fn found(&self, text: &str) -> Vec<(String, bool)> {
         let outcome = self
             .index()
-            .search_with(text, None, &CancelFlag::default(), |query| {
-                self.content().search(query)
+            .search_with(text, None, &CancelFlag::default(), |query| Known {
+                texts: self.content().search(query),
+                ..Known::default()
             })
             .unwrap();
         let name =

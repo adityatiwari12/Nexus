@@ -8,10 +8,12 @@ mod kind;
 mod matcher;
 mod parser;
 mod size;
+mod source;
 
 pub use kind::Kind;
 pub use matcher::Matcher;
-pub use parser::{Context, MAX_QUERY_LENGTH, Place, Query, Source, parse};
+pub use parser::{Context, From, MAX_QUERY_LENGTH, Place, Query, parse};
+pub use source::{SOURCES, Source, is_host};
 
 /// Milliseconds since the Unix epoch; the end is exclusive.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

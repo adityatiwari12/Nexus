@@ -8,6 +8,7 @@ use std::{path::PathBuf, sync::Arc};
 
 use commands::Files;
 use nexus_content::Content;
+use nexus_downloads::{Downloads, Link, host};
 use nexus_filesystem::Browser;
 use nexus_index::{Index, Options, Place};
 use nexus_operations::{Operations, WindowsRecycleBin};
@@ -41,13 +42,33 @@ fn main() {
         let _ = nexus_extract::serve();
         return;
     }
+    let context = tauri::generate_context!();
+    let identifier = context.config().identifier.clone();
+    if let Some(origin) = std::env::args()
+        .nth(1)
+        .filter(|text| host::is_browser(text))
+    {
+        // A browser reports a download. It notices a refusal by itself.
+        if let Some(data) = std::env::var_os("LOCALAPPDATA") {
+            let data = PathBuf::from(data).join(identifier);
+            let _ = host::serve(&data, &origin, std::io::stdin(), std::io::stdout());
+        }
+        return;
+    }
     tauri::Builder::default()
         .manage(Arc::new(Browser::default()))
-        .setup(|app| {
+        .setup(move |app| {
             let folder = app.path().app_local_data_dir()?;
             // Browsing still works without the journal; changing files does
             // not, and says why.
             let files: Files = Operations::open(&folder, Box::new(WindowsRecycleBin)).map(Arc::new);
+            let link = Link {
+                folder: folder.join("browser"),
+                program: std::env::current_exe()?,
+                host: app.config().identifier.clone(),
+            };
+            let downloads = Downloads::open(&folder, files.clone().ok(), link)?;
+            app.manage(Arc::new(downloads));
             app.manage(files);
             let index = Arc::new(Index::open(search_options(folder.clone()))?);
             let program = std::env::current_exe()?;
@@ -98,7 +119,12 @@ fn main() {
             commands::excerpts,
             commands::preview,
             commands::preview_image,
+            commands::watch_downloads,
+            commands::change_downloads,
+            commands::list_downloads,
+            commands::assign_source,
+            commands::preview_rule,
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("Nexus could not start its window");
 }

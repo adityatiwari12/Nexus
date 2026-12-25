@@ -9,8 +9,8 @@ use std::{
 
 use nexus_shared_types::{
     DirectoryPage, Entry, EntryIdsRequest, EntryKind, EntryPosition, EntryRef, ErrorCode,
-    ListRequest, LocateRequest, Location, LocationInfo, NexusError, OpenRequest, PageRequest,
-    Selection, ViewOptions,
+    FileSource, ListRequest, LocateRequest, Location, LocationInfo, NexusError, OpenRequest,
+    PageRequest, Selection, ViewOptions,
 };
 
 use crate::{
@@ -56,6 +56,8 @@ pub struct Found {
     pub created: u64,
     /// Found by its text, not by its name.
     pub in_text: bool,
+    /// Where it was downloaded from, if that is known and of interest.
+    pub source: Option<FileSource>,
 }
 
 struct Listing {
@@ -160,6 +162,7 @@ impl Browser {
             created: found.created,
             folder: Some(found.folder),
             in_text: found.in_text,
+            source: found.source,
         });
         let listing = self.store(Snapshot {
             path: None,
@@ -407,5 +410,6 @@ fn to_entry(id: u32, raw: &RawEntry) -> Entry {
         link: raw.link,
         cloud_only: scan::is_cloud_only(raw.attributes),
         in_text: raw.in_text,
+        source: raw.source.clone(),
     }
 }

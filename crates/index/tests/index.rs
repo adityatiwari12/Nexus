@@ -11,7 +11,8 @@ use std::{
 };
 
 use nexus_filesystem::CancelFlag;
-use nexus_index::{Change, Index, Options, Outcome};
+use nexus_index::{Change, Index, Known, Options, Outcome};
+use nexus_platform_win::file_key;
 use nexus_shared_types::{ErrorCode, RootState};
 use tempfile::TempDir;
 
@@ -545,4 +546,21 @@ fn folders_that_cannot_be_read_are_remembered_and_noticed_when_they_can() {
     fixture.start();
     fixture.expect("secret", &["closed/secret.txt"]);
     fixture.wait_until_ready();
+}
+
+#[test]
+fn sources_match_by_name_folder_or_what_is_known() {
+    let fixture = Fixture::started(&["whatsapp 1.jpg", "WhatsApp/2.jpg", "3.jpg", "4.jpg"]);
+    let key = file_key(&fixture.path("3.jpg")).unwrap();
+    let known = |query: &nexus_search::Query| Known {
+        sources: query.sources.iter().map(|_| [key].into()).collect(),
+        ..Known::default()
+    };
+    let outcome = fixture
+        .index()
+        .search_with("whatsapp images", None, &CancelFlag::default(), known)
+        .unwrap();
+    let mut names: Vec<_> = outcome.found.iter().map(|f| f.name.clone()).collect();
+    names.sort();
+    assert_eq!(names, ["2.jpg", "3.jpg", "whatsapp 1.jpg"]);
 }

@@ -72,6 +72,7 @@ mod tests {
             created: 0,
             folder: None,
             in_text: false,
+            source: None,
         }
     }
 

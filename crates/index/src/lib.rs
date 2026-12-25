@@ -11,7 +11,7 @@ mod tree;
 mod worker;
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex, MutexGuard, PoisonError, RwLock,
@@ -89,6 +89,18 @@ pub struct TextMatch {
     pub created: i64,
     pub size: u64,
     pub modified: i64,
+}
+
+/// Names a file for as long as it exists: its identifier and creation time.
+pub type FileKey = (u64, i64);
+
+/// What other parts of Nexus know that a name does not tell.
+#[derive(Debug, Default)]
+pub struct Known {
+    /// Files whose text has the terms, best first.
+    pub texts: Vec<TextMatch>,
+    /// For each source of the query, the files that came from there.
+    pub sources: Vec<HashSet<FileKey>>,
 }
 
 #[derive(Debug)]
@@ -203,19 +215,21 @@ impl Index {
         scope: Option<&Path>,
         cancel: &CancelFlag,
     ) -> Result<Outcome, NexusError> {
-        self.search_at(text, scope, &ZonedDateTime::now(), cancel, |_| Vec::new())
+        self.search_at(text, scope, &ZonedDateTime::now(), cancel, |_| {
+            Known::default()
+        })
     }
 
-    /// Also finds the files `in_text` returns, best first, if they match
-    /// everything else that is searched for.
+    /// Also finds files by what `known` returns, if they match everything else
+    /// that is searched for.
     pub fn search_with(
         &self,
         text: &str,
         scope: Option<&Path>,
         cancel: &CancelFlag,
-        in_text: impl FnOnce(&Query) -> Vec<TextMatch>,
+        known: impl FnOnce(&Query) -> Known,
     ) -> Result<Outcome, NexusError> {
-        self.search_at(text, scope, &ZonedDateTime::now(), cancel, in_text)
+        self.search_at(text, scope, &ZonedDateTime::now(), cancel, known)
     }
 
     /// Searches as if it were `now`.
@@ -225,7 +239,7 @@ impl Index {
         scope: Option<&Path>,
         now: &ZonedDateTime,
         cancel: &CancelFlag,
-        in_text: impl FnOnce(&Query) -> Vec<TextMatch>,
+        known: impl FnOnce(&Query) -> Known,
     ) -> Result<Outcome, NexusError> {
         if text.len() > MAX_QUERY_LENGTH {
             return Err(NexusError::new(
@@ -247,11 +261,7 @@ impl Index {
         };
         let (query, chips) = parse(text, &context);
         // Before the tree is locked, because this reads from the disk.
-        let texts = if query.terms.is_empty() {
-            Vec::new()
-        } else {
-            in_text(&query)
-        };
+        let known = known(&query);
 
         let tree = self.shared.tree.read();
         let tree = tree.unwrap_or_else(PoisonError::into_inner);
@@ -271,7 +281,7 @@ impl Index {
         let Some(scopes) = scopes else {
             return Ok(outcome);
         };
-        let matches = query::run(&tree, &query, &texts, &scopes, MAX_RESULTS, cancel)?;
+        let matches = query::run(&tree, &query, &known, &scopes, MAX_RESULTS, cancel)?;
         outcome.total = matches.total;
         outcome.similar = matches.similar;
         let mut folders: HashMap<u32, Arc<Path>> = HashMap::new();
@@ -292,6 +302,7 @@ impl Index {
                     modified_ms: ms_from_filetime(record.modified),
                     created: record.created.cast_unsigned(),
                     in_text,
+                    source: None,
                 }
             })
             .collect();

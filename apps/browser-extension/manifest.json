@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "Nexus downloads",
+  "description": "Tells Nexus on this computer which site a finished download came from.",
+  "version": "0.1.0",
+  "minimum_chrome_version": "116",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA1NqzU06aRQ9QeXryQPuu46J6OQMyf7N8FXWIFUHEotk8nbUYYDj1X7B2U+Mob0MCoUz6Gdg/QATCX6c5hd1qeB6Xl1yij1EkzAbfgC8tLSQ7KtIc7MmVfjJst01qBt7qFsOfpleNQDKcUW+WzT/ghOF01p+EJfHVFMeDh7kf0Q86l1jp/wcgz/7ZclQ3SAcH2lgQPuYxyIjLMvzi4gHLmi8LUbDoODEnpDUR66x2NfcLaOcsttZULlKl+/BX1EtXR+LnnAxZv5+k86dNDlEKGTBPpTq89aGxlZq4UCvti+fR9D8r3Lw5KMoV8u0tE+mNJZkFLmpatrm0hArETcSpjwIDAQAB",
+  "permissions": [
+    "downloads",
+    "nativeMessaging"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "icons": {
+    "128": "icon128.png"
+  }
+}

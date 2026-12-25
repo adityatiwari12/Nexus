@@ -9,7 +9,8 @@ use std::{
 
 use nexus_filesystem::{Target, validate_name};
 use nexus_shared_types::{
-    ErrorCode, NexusError, Operation, OperationEvent, OperationKind, OperationState, ResolveRequest,
+    ConflictAction, ErrorCode, NexusError, Operation, OperationEvent, OperationKind,
+    OperationState, ResolveRequest,
 };
 
 use crate::{
@@ -129,8 +130,38 @@ impl Operations {
             folder,
             items,
             allow_hydration,
+            conflicts: None,
         };
         enqueue(&self.transfers, job, work)
+    }
+
+    /// Moves one item at once, on the calling thread, and never asks: if the
+    /// name is taken, the item gets a numbered one. Returns the operation and
+    /// where the item is now.
+    pub fn file_away(
+        &self,
+        target: Target,
+        folder: PathBuf,
+    ) -> Result<(Operation, PathBuf), NexusError> {
+        let paths = std::slice::from_ref(&target.path);
+        let job = self.begin(OperationKind::Move, paths, Some(display_name(&folder)))?;
+        let work = Work::Transfer {
+            mode: TransferMode::Move,
+            folder,
+            items: vec![target.into()],
+            allow_hydration: false,
+            conflicts: Some(ConflictAction::KeepBoth),
+        };
+        let operation = self.now(&job, work)?;
+        let done = lock(&self.shared.journal).done_items(operation.id);
+        let target = done.ok().and_then(|items| items.into_iter().next());
+        match target.and_then(|item| item.effect.target) {
+            Some(path) => Ok((operation, path)),
+            None => Err(NexusError::new(
+                ErrorCode::StaleEntry,
+                "It is already there.",
+            )),
+        }
     }
 
     pub fn delete(&self, targets: Vec<Target>, permanent: bool) -> Result<i64, NexusError> {

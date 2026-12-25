@@ -104,6 +104,9 @@ impl Content {
     /// Documents whose text has all the terms, best first. Empty when this is
     /// turned off, or for a search without words.
     pub fn search(&self, query: &Query) -> Vec<TextMatch> {
+        if query.terms.is_empty() {
+            return Vec::new();
+        }
         self.texts()
             .and_then(|texts| texts.search(query, MAX_RESULTS).ok())
             .unwrap_or_default()

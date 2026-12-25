@@ -4,16 +4,18 @@
 use std::{io, path::PathBuf, sync::Arc, time::Duration};
 
 use nexus_content::Content;
+use nexus_downloads::Downloads;
 use nexus_filesystem::Browser;
-use nexus_index::{Change, Index};
+use nexus_index::{Change, Index, Known};
 use nexus_operations::{Operations, TransferMode};
 use nexus_platform_win::FileClipboard;
 use nexus_shared_types::{
-    ClipboardRequest, ClipboardState, ContentChange, ContentStatus, DeleteRequest, DirectoryPage,
+    AssignRequest, ClipboardRequest, ClipboardState, ContentChange, ContentStatus, DeleteRequest,
+    DirectoryPage, DownloadRule, DownloadsChange, DownloadsRequest, DownloadsStatus,
     EntryIdsRequest, EntryPosition, EntryRef, ErrorCode, ExcerptsRequest, IndexChange, IndexStatus,
     ListRequest, LocateRequest, Location, NexusError, OpenRequest, Operation, OperationEvent,
     PageRequest, PasteRequest, Places, Preview, PreviewRequest, RenameRequest, ResolveRequest,
-    SearchPage, SearchRequest, Selection,
+    RulePreview, SearchPage, SearchRequest, Selection,
 };
 use tauri::{
     State, WebviewWindow, async_runtime,
@@ -338,10 +340,11 @@ pub async fn search(
     engine: Engine<'_>,
     index: State<'_, Arc<Index>>,
     content: State<'_, Arc<Content>>,
+    downloads: State<'_, Arc<Downloads>>,
     request: SearchRequest,
 ) -> Result<SearchPage, NexusError> {
     let (engine, index) = (Arc::clone(&engine), Arc::clone(&index));
-    let content = Arc::clone(&content);
+    let (content, downloads) = (Arc::clone(&content), Arc::clone(&downloads));
     blocking(move || {
         let scope = request
             .scope
@@ -354,8 +357,13 @@ pub async fn search(
             request.page_size,
             |cancel| {
                 let mut outcome =
-                    index.search_with(&request.text, scope.as_deref(), cancel, |query| {
-                        content.search(query)
+                    index.search_with(&request.text, scope.as_deref(), cancel, |query| Known {
+                        texts: content.search(query),
+                        sources: query
+                            .sources
+                            .iter()
+                            .map(|source| downloads.files_from(&source.label))
+                            .collect(),
                     })?;
                 let found = std::mem::take(&mut outcome.found);
                 details = Some(outcome);
@@ -494,4 +502,67 @@ pub async fn preview_image(
         Ok(Response::new(bytes))
     })
     .await
+}
+
+/// Like [`watch_index`], for the followed downloads.
+#[tauri::command]
+pub async fn watch_downloads(
+    downloads: State<'_, Arc<Downloads>>,
+    events: Channel<DownloadsStatus>,
+) -> Result<(), NexusError> {
+    downloads.listen(Box::new(move |status| {
+        // Fails only when the window is gone.
+        let _ = events.send(status);
+    }));
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn change_downloads(
+    downloads: State<'_, Arc<Downloads>>,
+    change: DownloadsChange,
+) -> Result<(), NexusError> {
+    let downloads = Arc::clone(&downloads);
+    blocking(move || downloads.change(change)).await
+}
+
+#[tauri::command]
+pub async fn list_downloads(
+    engine: Engine<'_>,
+    downloads: State<'_, Arc<Downloads>>,
+    request: DownloadsRequest,
+) -> Result<DirectoryPage, NexusError> {
+    let (engine, downloads) = (Arc::clone(&engine), Arc::clone(&downloads));
+    blocking(move || {
+        engine.list_found(
+            &request.request_id,
+            &request.view,
+            request.page_size,
+            |_| Ok(downloads.files(request.source.as_deref())),
+        )
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn assign_source(
+    engine: Engine<'_>,
+    downloads: State<'_, Arc<Downloads>>,
+    request: AssignRequest,
+) -> Result<(), NexusError> {
+    let (engine, downloads) = (Arc::clone(&engine), Arc::clone(&downloads));
+    blocking(move || {
+        let targets = engine.targets(&request.selection)?;
+        let paths = targets.into_iter().map(|target| target.path).collect();
+        downloads.assign(paths, request.source)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn preview_rule(
+    downloads: State<'_, Arc<Downloads>>,
+    rule: DownloadRule,
+) -> Result<RulePreview, NexusError> {
+    downloads.preview(rule)
 }
