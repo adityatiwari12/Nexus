@@ -301,6 +301,32 @@ fn keep_both_numbers_the_new_item() {
 }
 
 #[test]
+fn filing_away_never_asks_and_is_one_step_to_undo() {
+    let bench = Bench::new();
+    let a = bench.write("from/a.txt", "new");
+    let b = bench.write("from/b.txt", "b");
+    let gone = Target {
+        path: bench.path("from/gone.txt"),
+        ..target(&a)
+    };
+    bench.write("to/a.txt", "old");
+    let targets = vec![target(&a), gone, target(&b)];
+    let moved = bench
+        .operations
+        .file_away(targets, bench.path("to"))
+        .unwrap();
+    assert_eq!(moved[0].as_ref().unwrap(), &bench.path("to/a (2).txt"));
+    assert_eq!(moved[1].as_ref().unwrap_err().code, ErrorCode::NotFound);
+    assert_eq!(moved[2].as_ref().unwrap(), &bench.path("to/b.txt"));
+    assert_eq!(bench.read("to/a.txt"), "old");
+    let history = bench.operations.history().unwrap();
+    assert_eq!(history.len(), 1);
+    bench.finish(bench.operations.undo(history[0].id).unwrap());
+    assert_eq!(bench.read("from/a.txt"), "new");
+    assert_eq!(bench.read("from/b.txt"), "b");
+}
+
+#[test]
 fn replace_recycles_the_existing_item_and_undo_restores_it() {
     let bench = Bench::new();
     let a = bench.write("from/a.txt", "new");

@@ -1,5 +1,5 @@
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     fs::{self, OpenOptions},
     io,
     os::windows::fs::OpenOptionsExt,
@@ -461,7 +461,7 @@ impl Worker {
                 self.propose(record, folders.join("\\"), note.map(str::to_owned));
             }
             Decision::Move(folders) => {
-                let _ = self.move_to(root, record, &folders);
+                let _ = self.move_to(root, vec![record], &folders);
             }
         }
     }
@@ -483,55 +483,57 @@ impl Worker {
         }
     }
 
-    /// Moves a file, or explains in the list of proposals why not.
+    /// Moves files, or explains in the list of proposals why not. Returns the
+    /// first problem.
     fn move_to(
         &self,
         root: &Path,
-        mut record: Record,
+        records: Vec<Record>,
         folders: &[String],
     ) -> Result<(), NexusError> {
-        let moved = self
-            .shared
-            .operations
-            .as_ref()
-            .ok_or_else(|| {
-                NexusError::new(
-                    ErrorCode::IoError,
-                    "Nexus can’t change files at the moment.",
-                )
-            })
-            .and_then(|operations| {
-                let path = PathBuf::from(&record.path);
-                // The name may belong to another file by now.
-                if file_key(&path).map_err(|e| NexusError::from_io(&e))? != record.key {
-                    return Err(NexusError::new(
-                        ErrorCode::StaleEntry,
-                        "Another file has taken its place.",
-                    ));
+        // The name may belong to another file by now.
+        let (same, replaced): (Vec<Record>, Vec<Record>) = records
+            .into_iter()
+            .partition(|record| file_key(Path::new(&record.path)).is_ok_and(|k| k == record.key));
+        let targets = same.iter().map(|record| Target {
+            path: PathBuf::from(&record.path),
+            directory: false,
+            created: record.key.1.cast_unsigned(),
+        });
+        let moved = match &self.shared.operations {
+            _ if same.is_empty() => Ok(Vec::new()),
+            Some(operations) => prepare(root, folders)
+                .and_then(|folder| operations.file_away(targets.collect(), folder)),
+            None => Err(NexusError::new(
+                ErrorCode::IoError,
+                "Nexus can’t change files at the moment.",
+            )),
+        };
+        let moved = moved.unwrap_or_else(|error| vec![Err(error); same.len()]);
+        let gone = NexusError::new(
+            ErrorCode::StaleEntry,
+            "The file is gone, or another one has taken its place.",
+        );
+        let gone = replaced
+            .into_iter()
+            .map(|record| (record, Err(gone.clone())));
+        let mut result = Ok(());
+        for (mut record, moved) in same.into_iter().zip(moved).chain(gone) {
+            match moved {
+                Ok(path) => {
+                    record.path = path.to_str().unwrap_or_default().to_owned();
+                    record.state = State::Moved;
+                    record.folder.clear();
+                    record.note = None;
+                    self.put(record);
                 }
-                let folder = prepare(root, folders)?;
-                let target = Target {
-                    path,
-                    directory: false,
-                    created: record.key.1.cast_unsigned(),
-                };
-                operations.file_away(target, folder)
-            });
-        match moved {
-            Ok((_, path)) => {
-                record.path = path.to_str().unwrap_or_default().to_owned();
-                record.state = State::Moved;
-                record.folder.clear();
-                record.note = None;
-                self.put(record);
-                Ok(())
-            }
-            Err(error) => {
-                let note = Some(error.message.clone());
-                self.propose(record, folders.join("\\"), note);
-                Err(error)
+                Err(error) => {
+                    self.propose(record, folders.join("\\"), Some(error.message.clone()));
+                    result = result.and(Err(error));
+                }
             }
         }
+        result
     }
 
     fn assign(&self, paths: &[PathBuf], source: Option<String>) -> Result<(), NexusError> {
@@ -621,11 +623,18 @@ impl Worker {
                     let state = lock(&self.shared.state);
                     self.shared.root(&state.settings).unwrap_or_default()
                 };
-                let mut result = Ok(());
+                // Everything for one folder can be undone together.
+                let mut groups: BTreeMap<String, Vec<Record>> = BTreeMap::new();
                 for record in self.waiting(&ids) {
-                    let folders: Vec<String> =
-                        record.folder.split('\\').map(str::to_owned).collect();
-                    result = result.and(self.move_to(&root, record, &folders));
+                    groups
+                        .entry(record.folder.clone())
+                        .or_default()
+                        .push(record);
+                }
+                let mut result = Ok(());
+                for (folder, records) in groups {
+                    let folders: Vec<String> = folder.split('\\').map(str::to_owned).collect();
+                    result = result.and(self.move_to(&root, records, &folders));
                 }
                 return result;
             }

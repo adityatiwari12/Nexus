@@ -135,33 +135,42 @@ impl Operations {
         enqueue(&self.transfers, job, work)
     }
 
-    /// Moves one item at once, on the calling thread, and never asks: if the
-    /// name is taken, the item gets a numbered one. Returns the operation and
-    /// where the item is now.
+    /// Moves items at once, on the calling thread, and never asks: if a name
+    /// is taken, the item gets a numbered one. Tells for each item where it
+    /// is now, or why it was not moved.
     pub fn file_away(
         &self,
-        target: Target,
+        targets: Vec<Target>,
         folder: PathBuf,
-    ) -> Result<(Operation, PathBuf), NexusError> {
-        let paths = std::slice::from_ref(&target.path);
-        let job = self.begin(OperationKind::Move, paths, Some(display_name(&folder)))?;
+    ) -> Result<Vec<Result<PathBuf, NexusError>>, NexusError> {
+        let paths = paths(&targets);
+        let job = self.begin(OperationKind::Move, &paths, Some(display_name(&folder)))?;
         let work = Work::Transfer {
             mode: TransferMode::Move,
             folder,
-            items: vec![target.into()],
+            items: targets.into_iter().map(Item::from).collect(),
             allow_hydration: false,
             conflicts: Some(ConflictAction::KeepBoth),
         };
-        let operation = self.now(&job, work)?;
+        let operation = self.shared.run(&job, work);
         let done = lock(&self.shared.journal).done_items(operation.id);
-        let target = done.ok().and_then(|items| items.into_iter().next());
-        match target.and_then(|item| item.effect.target) {
-            Some(path) => Ok((operation, path)),
-            None => Err(NexusError::new(
-                ErrorCode::StaleEntry,
-                "It is already there.",
-            )),
-        }
+        let mut moved: HashMap<PathBuf, PathBuf> = done
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|item| Some((item.source, item.effect.target?)))
+            .collect();
+        let explain = |path: &Path| {
+            let name = display_name(path);
+            let failure = operation.failures.iter().find(|f| f.name == name);
+            failure.map_or_else(
+                || NexusError::new(ErrorCode::StaleEntry, "It was not moved."),
+                |failure| failure.error.clone(),
+            )
+        };
+        Ok(paths
+            .iter()
+            .map(|path| moved.remove(path).ok_or_else(|| explain(path)))
+            .collect())
     }
 
     pub fn delete(&self, targets: Vec<Target>, permanent: bool) -> Result<i64, NexusError> {
