@@ -9,5 +9,5 @@ coverage/
 *.sqlite
 *.pfx
 *.pem
-.claude/settings.local.json
+.claude/
 apps/desktop/src-tauri/gen/
