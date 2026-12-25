@@ -1,0 +1,253 @@
+use std::{
+    collections::{HashMap, VecDeque},
+    fs,
+    os::windows::fs::MetadataExt,
+    path::PathBuf,
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
+};
+
+use nexus_shared_types::{
+    DirectoryPage, Entry, EntryKind, EntryRef, ErrorCode, ListRequest, Location, NexusError,
+    OpenRequest, PageRequest, ViewOptions,
+};
+
+use crate::{
+    path,
+    scan::{self, CancelFlag, RawEntry, Snapshot},
+    view,
+};
+
+const MAX_PAGE_SIZE: u32 = 500;
+const MAX_LISTINGS: usize = 16;
+/// Entries kept across all listings; the newest listing is always kept.
+const MAX_CACHED_ENTRIES: usize = 500_000;
+const MAX_REQUEST_ID_LENGTH: usize = 64;
+const MAX_EARLY_CANCELLATIONS: usize = 64;
+
+/// A validated file, ready to be handed to the Windows shell.
+#[derive(Debug, PartialEq, Eq)]
+pub struct OpenTarget {
+    pub path: PathBuf,
+}
+
+struct Listing {
+    id: u64,
+    snapshot: Snapshot,
+    hidden: u32,
+    /// Display order for the most recently requested view.
+    order: Mutex<Option<(ViewOptions, Arc<[u32]>)>>,
+}
+
+impl Listing {
+    fn order(&self, view: ViewOptions) -> Arc<[u32]> {
+        let mut cached = lock(&self.order);
+        if let Some((_, order)) = cached.as_ref().filter(|(v, _)| *v == view) {
+            return Arc::clone(order);
+        }
+        let order: Arc<[u32]> = view::arrange(&self.snapshot.entries, view).into();
+        *cached = Some((view, Arc::clone(&order)));
+        order
+    }
+
+    fn page(&self, view: ViewOptions, offset: u32, page_size: u32) -> DirectoryPage {
+        let order = self.order(view);
+        let entries = order
+            .iter()
+            .skip(offset as usize)
+            .take(page_size.clamp(1, MAX_PAGE_SIZE) as usize)
+            .map(|&id| to_entry(id, &self.snapshot.entries[id as usize]))
+            .collect();
+        DirectoryPage {
+            listing_id: self.id,
+            location: path::describe(&self.snapshot.path),
+            offset,
+            total: count(order.len()),
+            hidden_count: if view.show_hidden { 0 } else { self.hidden },
+            unreadable_count: self.snapshot.unreadable,
+            entries,
+        }
+    }
+}
+
+#[derive(Default)]
+struct State {
+    last_id: u64,
+    /// Oldest first.
+    listings: VecDeque<Arc<Listing>>,
+    running: HashMap<String, CancelFlag>,
+    /// Cancellations that overtook the request they refer to.
+    cancelled_early: VecDeque<String>,
+}
+
+/// Owns recent directory snapshots and serves bounded pages from them.
+///
+/// Calls block on disk access and must not run on the UI thread.
+#[derive(Default)]
+pub struct Browser {
+    state: Mutex<State>,
+}
+
+impl Browser {
+    /// Reads a directory from disk and returns its first page.
+    pub fn list(&self, request: &ListRequest) -> Result<DirectoryPage, NexusError> {
+        let cancel = self.begin(&request.request_id)?;
+        let result = self
+            .resolve(&request.location)
+            .and_then(|path| scan::scan(&path, &cancel));
+        lock(&self.state).running.remove(&request.request_id);
+
+        let listing = self.store(result?);
+        Ok(listing.page(request.view, 0, request.page_size))
+    }
+
+    /// Returns part of an earlier listing without reading the disk again.
+    pub fn page(&self, request: &PageRequest) -> Result<DirectoryPage, NexusError> {
+        let listing = self.listing(request.listing_id)?;
+        Ok(listing.page(request.view, request.offset, request.page_size))
+    }
+
+    pub fn cancel(&self, request_id: &str) {
+        if request_id.len() > MAX_REQUEST_ID_LENGTH {
+            return;
+        }
+        let mut state = lock(&self.state);
+        if let Some(flag) = state.running.get(request_id) {
+            flag.cancel();
+            return;
+        }
+        if state.cancelled_early.len() == MAX_EARLY_CANCELLATIONS {
+            state.cancelled_early.pop_front();
+        }
+        state.cancelled_early.push_back(request_id.to_owned());
+    }
+
+    /// Checks a file against the live filesystem before it is opened.
+    pub fn open_target(&self, request: &OpenRequest) -> Result<OpenTarget, NexusError> {
+        let (path, was_directory) = self.entry_path(request.entry)?;
+        let metadata = fs::symlink_metadata(&path).map_err(|e| NexusError::from_io(&e))?;
+        let attributes = metadata.file_attributes();
+        if scan::is_directory(attributes) != was_directory {
+            return Err(stale());
+        }
+        if was_directory {
+            return Err(NexusError::new(
+                ErrorCode::Unsupported,
+                "Folders are opened inside Nexus.",
+            ));
+        }
+        if scan::is_cloud_only(attributes) && !request.allow_hydration {
+            return Err(NexusError::new(
+                ErrorCode::HydrationRequired,
+                "This file is stored online and must be downloaded first.",
+            ));
+        }
+        Ok(OpenTarget { path })
+    }
+
+    fn begin(&self, request_id: &str) -> Result<CancelFlag, NexusError> {
+        if request_id.is_empty() || request_id.len() > MAX_REQUEST_ID_LENGTH {
+            return Err(NexusError::new(
+                ErrorCode::Unsupported,
+                "The request identifier is not valid.",
+            ));
+        }
+        let flag = CancelFlag::default();
+        let mut state = lock(&self.state);
+        if let Some(index) = state.cancelled_early.iter().position(|id| id == request_id) {
+            state.cancelled_early.remove(index);
+            flag.cancel();
+        }
+        state.running.insert(request_id.to_owned(), flag.clone());
+        Ok(flag)
+    }
+
+    fn resolve(&self, location: &Location) -> Result<PathBuf, NexusError> {
+        match location {
+            Location::Path { path } => path::parse_user_path(path),
+            Location::Entry { entry } => Ok(self.entry_path(*entry)?.0),
+        }
+    }
+
+    /// The exact path of a listed entry, and whether it was a directory.
+    fn entry_path(&self, entry: EntryRef) -> Result<(PathBuf, bool), NexusError> {
+        let listing = self.listing(entry.listing_id)?;
+        let raw = listing
+            .snapshot
+            .entries
+            .get(entry.entry_id as usize)
+            .ok_or_else(stale)?;
+        if path::is_ambiguous_name(&raw.name.to_string_lossy()) {
+            return Err(NexusError::new(
+                ErrorCode::Unsupported,
+                "Windows could open a different item because this name is reserved or ends \
+                 with a dot or space.",
+            ));
+        }
+        Ok((listing.snapshot.path.join(&raw.name), raw.is_directory()))
+    }
+
+    fn listing(&self, id: u64) -> Result<Arc<Listing>, NexusError> {
+        let state = lock(&self.state);
+        let found = state.listings.iter().find(|listing| listing.id == id);
+        found.cloned().ok_or_else(stale)
+    }
+
+    fn store(&self, snapshot: Snapshot) -> Arc<Listing> {
+        let hidden = count(snapshot.entries.iter().filter(|e| e.is_hidden()).count());
+        let mut state = lock(&self.state);
+        state.last_id += 1;
+        let listing = Arc::new(Listing {
+            id: state.last_id,
+            snapshot,
+            hidden,
+            order: Mutex::new(None),
+        });
+        state.listings.push_back(Arc::clone(&listing));
+        while state.listings.len() > 1
+            && (state.listings.len() > MAX_LISTINGS
+                || cached_entries(&state.listings) > MAX_CACHED_ENTRIES)
+        {
+            state.listings.pop_front();
+        }
+        listing
+    }
+}
+
+fn cached_entries(listings: &VecDeque<Arc<Listing>>) -> usize {
+    listings.iter().map(|l| l.snapshot.entries.len()).sum()
+}
+
+/// A panic while holding a lock cannot leave this state inconsistent.
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn count(value: usize) -> u32 {
+    u32::try_from(value).unwrap_or(u32::MAX)
+}
+
+fn stale() -> NexusError {
+    NexusError::new(
+        ErrorCode::StaleEntry,
+        "This folder has changed. Refresh it and try again.",
+    )
+}
+
+fn to_entry(id: u32, raw: &RawEntry) -> Entry {
+    let directory = raw.is_directory();
+    Entry {
+        id,
+        name: raw.name.to_string_lossy().into_owned(),
+        kind: if directory {
+            EntryKind::Directory
+        } else {
+            EntryKind::File
+        },
+        extension: raw.extension.clone(),
+        size: (!directory).then_some(raw.size),
+        modified_ms: raw.modified_ms,
+        hidden: raw.is_hidden(),
+        link: raw.link,
+        cloud_only: scan::is_cloud_only(raw.attributes),
+    }
+}
