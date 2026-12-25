@@ -241,6 +241,38 @@ describe("search", () => {
     expect(within(places).queryByRole("button", { name: "report" })).toBeNull();
   });
 
+  it("lets the user name, change, order and remove collections", async () => {
+    usePreferences.setState({
+      searches: [
+        { name: "Papers", text: "pdf", scope: null },
+        { name: "", text: "budget", scope: downloads },
+      ],
+    });
+    const { user } = await openSearch();
+    const group = screen.getByRole("region", { name: "Collections" });
+    const names = () => within(group).getAllByRole("button").map((item) => item.textContent);
+    const choose = async (item: string, command: string) => {
+      const target = within(group).getByRole("button", { name: item });
+      await user.pointer({ target, keys: "[MouseRight]" });
+      await user.click(await screen.findByRole("menuitem", { name: command }));
+    };
+    expect(names()).toEqual(["Papers", "budget in Downloads"]);
+    await choose("Papers", "Move down");
+    expect(names()).toEqual(["budget in Downloads", "Papers"]);
+
+    await choose("budget in Downloads", "Edit…");
+    const dialog = await screen.findByRole("dialog", { name: "Edit collection" });
+    await user.type(within(dialog).getByRole("textbox", { name: "Name" }), "Money");
+    const text = within(dialog).getByRole("textbox", { name: /what this search finds/ });
+    await user.type(text, " 2026");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(names()).toEqual(["Money", "Papers"]);
+    expect(lastSearch()).toMatchObject({ text: "budget 2026", scope: downloads });
+
+    await choose("Money", "Remove from sidebar");
+    expect(names()).toEqual(["Papers"]);
+  });
+
   it("never pastes into results", async () => {
     api.clipboard = { count: 1, cut: false, sequence: 1 };
     const { user } = await openSearch("report");

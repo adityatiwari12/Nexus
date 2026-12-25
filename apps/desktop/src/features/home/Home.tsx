@@ -1,18 +1,11 @@
 import { Search } from "lucide-react";
-import type { ReactNode } from "react";
 import type { Volume } from "../../ipc/types";
 import { formatSize } from "../../lib/format";
 import { useExplorer, type PlacesState } from "../../state/context";
+import { Recent } from "./Recent";
+import { Section } from "./Section";
+import { Sources } from "./Sources";
 import { KNOWN_FOLDERS, VOLUME_ICONS, volumeName } from "../shell/places";
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section>
-      <h2 className="mb-1.5 px-3 font-semibold text-secondary">{title}</h2>
-      {children}
-    </section>
-  );
-}
 
 function VolumeRow({ volume }: { volume: Volume }) {
   const navigate = useExplorer((s) => s.navigate);
@@ -111,6 +104,8 @@ export function Home({ places, retry }: { places: PlacesState; retry: () => void
                 })}
               </div>
             </Section>
+            <Recent />
+            <Sources />
             <Section title="Drives">
               {places.places.volumes.map((volume) => (
                 <VolumeRow key={volume.path} volume={volume} />

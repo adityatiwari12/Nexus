@@ -95,6 +95,8 @@ export interface ExplorerState {
   /** Shows downloads, replacing those this tab already shows. */
   showDownloads: (source?: string | null) => Promise<void>;
   activate: (entry: Entry) => Promise<void>;
+  /** Opens a file with its usual program. */
+  open: (entry: EntryRef, name: string) => Promise<void>;
   /** Opens the folder a search result is in and selects it there. */
   showInFolder: (entry: Entry) => Promise<void>;
   back: () => Promise<void>;
@@ -540,6 +542,7 @@ export function createExplorerStore(api: NexusApi): ExplorerStore {
         const route = history.entries[history.index];
         if (route?.kind === "folder" && folder?.status === "ready") await reload([entry.name]);
       },
+      open: (entry, name) => open(entry, name, false),
       activate: async (entry) => {
         const folder = get().folder;
         if (folder?.status !== "ready") return;

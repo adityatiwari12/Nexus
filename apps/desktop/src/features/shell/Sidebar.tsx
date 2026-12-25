@@ -1,4 +1,4 @@
-import { History, House, Inbox, type LucideIcon, Search, Star, SunMoon } from "lucide-react";
+import { History, House, Inbox, Search, SunMoon } from "lucide-react";
 import { type ReactNode, useRef } from "react";
 import { DropdownMenu, dropdownParts as Menu } from "../../components/menu";
 import { ResizeHandle } from "../../components/ResizeHandle";
@@ -8,58 +8,11 @@ import {
   useExplorer,
   useExplorerStore,
 } from "../../state/context";
-import { lastName } from "../../state/explorer";
 import { sameSearch, SIDEBAR, type ThemePreference, usePreferences } from "../../state/preferences";
+import { CollectionItem } from "./CollectionItem";
+import { Item, ROW } from "./SidebarItem";
 import { openSearch } from "../search/focus";
 import { KNOWN_FOLDERS, VOLUME_ICONS, volumeName } from "./places";
-
-const ROW = "flex h-7 w-full shrink-0 items-center gap-2.5 rounded-control px-2 text-left";
-
-interface ItemProps {
-  icon: LucideIcon;
-  label: string;
-  active: boolean;
-  collapsed: boolean;
-  onClick: () => void;
-  unavailable?: string | undefined;
-  /** The folder that takes files dropped here. */
-  drop?: string;
-  /** How much needs attention, and what it is. */
-  waiting?: { count: number; label: string } | undefined;
-}
-
-function Item(props: ItemProps) {
-  const { icon: Icon, label, active, collapsed, onClick, unavailable, waiting, drop } = props;
-  return (
-    <button
-      type="button"
-      aria-current={active ? "page" : undefined}
-      aria-label={waiting ? `${label}, ${waiting.label}` : label}
-      title={unavailable ?? waiting?.label ?? label}
-      disabled={unavailable !== undefined}
-      data-drop={unavailable === undefined ? drop : undefined}
-      onClick={onClick}
-      className={`${ROW} disabled:opacity-45 ${
-        active
-          ? "bg-hover-frame font-semibold text-primary"
-          : "text-secondary enabled:hover:bg-hover-frame enabled:hover:text-primary"
-      }`}
-    >
-      <Icon
-        size={16}
-        strokeWidth={1.75}
-        aria-hidden
-        className={`shrink-0 ${active ? "text-accent" : ""}`}
-      />
-      {!collapsed && <span className="truncate">{label}</span>}
-      {!collapsed && waiting && (
-        <span className="ml-auto shrink-0 text-meta font-semibold text-accent">
-          {waiting.count.toLocaleString("en-US")}
-        </span>
-      )}
-    </button>
-  );
-}
 
 function Group(props: { title: string; collapsed: boolean; children: ReactNode }) {
   return (
@@ -119,7 +72,6 @@ export function Sidebar({ places, collapsed, showActivity }: Props) {
   const aside = useRef<HTMLElement>(null);
   const currentPath = route?.kind === "folder" ? route.path : null;
   const explorer = useExplorerStore();
-  const search = useExplorer((s) => s.search);
   const showDownloads = useExplorer((s) => s.showDownloads);
   const waiting = useDownloads((s) => s.status?.waiting) ?? 0;
   const searches = usePreferences((s) => s.searches);
@@ -165,15 +117,13 @@ export function Sidebar({ places, collapsed, showActivity }: Props) {
           }
         />
         {searches.length > 0 && (
-          <Group title="Saved searches" collapsed={collapsed}>
+          <Group title="Collections" collapsed={collapsed}>
             {searches.map((item) => (
-              <Item
+              <CollectionItem
                 key={`${item.scope ?? ""} ${item.text}`}
-                icon={Star}
-                label={item.scope ? `${item.text} in ${lastName(item.scope)}` : item.text}
+                collection={item}
                 active={item === saved}
                 collapsed={collapsed}
-                onClick={() => void search(item.text, item.scope)}
               />
             ))}
           </Group>

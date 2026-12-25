@@ -119,6 +119,17 @@ describe("App", () => {
     expect(api.changes).toHaveLength(1);
   });
 
+  it("shows what changed last on Home, and opens it", async () => {
+    api.found = { entries: [makeEntry(3, { name: "plan.docx", folder: "D:\\Work" })] };
+    const user = userEvent.setup();
+    render(<App api={api} host={host} />);
+    const recent = await screen.findByRole("region", { name: "Recently changed" });
+    await user.click(within(recent).getByRole("button", { name: /plan\.docx/ }));
+    expect(api.opened).toHaveLength(1);
+    await user.click(within(recent).getByRole("button", { name: "Show all" }));
+    expect(await screen.findByRole("grid", { name: "Search results" })).toBeTruthy();
+  });
+
   it("shows real places on Home", async () => {
     render(<App api={api} host={host} />);
     expect(screen.getByRole("heading", { name: "Home" })).toBeTruthy();

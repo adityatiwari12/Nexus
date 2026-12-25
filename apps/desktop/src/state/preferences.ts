@@ -5,13 +5,27 @@ export type ThemePreference = "system" | "light" | "dark";
 export type Density = "compact" | "standard" | "comfortable";
 export type Column = "name" | "folder" | "source" | "modified" | "type" | "size";
 
+/** A search that is kept in the sidebar. Its files stay where they are. */
+export interface Collection extends SavedSearch {
+  /** Empty: the search is its own name. */
+  name: string;
+}
+
 export interface SavedSearch {
   text: string;
   scope: string | null;
 }
 
 const MAX_SAVED_SEARCHES = 50;
-const MAX_SAVED_LENGTH = 512;
+export const MAX_SAVED_LENGTH = 512;
+export const MAX_COLLECTION_NAME = 60;
+
+/** What a new user finds in the sidebar. All of it can be changed. */
+export const FIRST_COLLECTIONS: readonly Collection[] = [
+  { name: "This week", text: "files from last 7 days", scope: null },
+  { name: "Screenshots", text: "screenshots", scope: null },
+  { name: "Large files", text: "files larger than 100 MB", scope: null },
+];
 
 export const ROW_HEIGHT: Record<Density, number> = { compact: 26, standard: 30, comfortable: 38 };
 
@@ -32,7 +46,7 @@ interface Saved {
   sidebarCollapsed: boolean;
   sidebarWidth: number;
   columns: Record<Column, number>;
-  searches: SavedSearch[];
+  searches: Collection[];
 }
 
 interface Preferences extends Saved {
@@ -43,6 +57,9 @@ interface Preferences extends Saved {
   setColumnWidth: (column: Column, width: number) => void;
   /** Saves a search, or forgets it if it is saved. */
   toggleSearch: (search: SavedSearch) => void;
+  /** Without `next`, forgets the collection. */
+  changeCollection: (collection: SavedSearch, next: Collection | null) => void;
+  moveCollection: (collection: SavedSearch, step: 1 | -1) => void;
 }
 
 const DEFAULTS: Saved = {
@@ -51,7 +68,7 @@ const DEFAULTS: Saved = {
   sidebarCollapsed: false,
   sidebarWidth: SIDEBAR.initial,
   columns: COLUMN_WIDTHS,
-  searches: [],
+  searches: [...FIRST_COLLECTIONS],
 };
 
 function within(value: unknown, { min, max }: { min: number; max: number }, fallback: number) {
@@ -62,13 +79,19 @@ export function sameSearch(a: SavedSearch, b: SavedSearch): boolean {
   return a.text === b.text && a.scope === b.scope;
 }
 
-function readSearches(value: unknown): SavedSearch[] {
-  if (!Array.isArray(value)) return [];
+function readSearches(value: unknown): Collection[] {
+  if (!Array.isArray(value)) return DEFAULTS.searches;
   return value.slice(0, MAX_SAVED_SEARCHES).flatMap((item: unknown) => {
     if (typeof item !== "object" || item === null) return [];
-    const { text, scope } = item as Partial<Record<keyof SavedSearch, unknown>>;
+    const { name, text, scope } = item as Partial<Record<keyof Collection, unknown>>;
     if (typeof text !== "string" || !text.trim() || text.length > MAX_SAVED_LENGTH) return [];
-    return [{ text, scope: typeof scope === "string" ? scope : null }];
+    return [
+      {
+        name: typeof name === "string" ? name.slice(0, MAX_COLLECTION_NAME) : "",
+        text,
+        scope: typeof scope === "string" ? scope : null,
+      },
+    ];
   });
 }
 
@@ -124,7 +147,25 @@ export const usePreferences = create<Preferences>()(
         set(({ searches }) => {
           const others = searches.filter((saved) => !sameSearch(saved, search));
           if (others.length < searches.length) return { searches: others };
-          return { searches: [...searches, search].slice(-MAX_SAVED_SEARCHES) };
+          return { searches: [...searches, { ...search, name: "" }].slice(-MAX_SAVED_SEARCHES) };
+        });
+      },
+      changeCollection: (collection, next) => {
+        set(({ searches }) => ({
+          searches: searches.flatMap((saved) => {
+            if (sameSearch(saved, collection)) return next ? [next] : [];
+            // Two of the same search could not be told apart.
+            return next && sameSearch(saved, next) ? [] : [saved];
+          }),
+        }));
+      },
+      moveCollection: (collection, step) => {
+        set(({ searches }) => {
+          const from = searches.findIndex((saved) => sameSearch(saved, collection));
+          const moved = searches[from];
+          const to = from + step;
+          if (!moved || to < 0 || to >= searches.length) return {};
+          return { searches: searches.toSpliced(from, 1).toSpliced(to, 0, moved) };
         });
       },
     }),

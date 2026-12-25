@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COLUMN_WIDTHS, readPreferences } from "./preferences";
+import { COLUMN_WIDTHS, FIRST_COLLECTIONS, readPreferences } from "./preferences";
 
 describe("readPreferences", () => {
   it.each([null, "x", 4, {}, { theme: "neon", density: 3, sidebarWidth: "9", columns: [] }])(
@@ -11,17 +11,19 @@ describe("readPreferences", () => {
         sidebarCollapsed: false,
         sidebarWidth: 200,
         columns: COLUMN_WIDTHS,
-        searches: [],
+        searches: FIRST_COLLECTIONS,
       });
     },
   );
 
   it("keeps saved searches and drops anything else in their place", () => {
-    const search = { text: "pdf", scope: "C:\\A" };
+    const search = { name: "Papers", text: "pdf", scope: "C:\\A" };
+    const older = { text: "budget", scope: null };
     const saved = readPreferences({
-      searches: [search, null, { text: 3 }, { text: " " }],
+      searches: [search, older, null, { text: 3 }, { text: " " }],
     });
-    expect(saved.searches).toEqual([search]);
+    expect(saved.searches).toEqual([search, { ...older, name: "" }]);
+    expect(readPreferences({ searches: [] }).searches).toEqual([]);
   });
 
   it("rejects sizes that would make the interface unusable", () => {

@@ -215,6 +215,8 @@ export class FakeApi implements NexusApi {
   }
 
   searches: SearchRequest[] = [];
+  /** Apart from folders: Home searches as well. */
+  private nextSearchId = 1000;
   /** What the next searches answer, besides the page. */
   found: { entries: Entry[] } & Partial<Omit<SearchPage, "page">> = {
     entries: [],
@@ -243,7 +245,7 @@ export class FakeApi implements NexusApi {
     const { entries, ...details } = this.found;
     const gate = this.searchGate;
     if (gate) await gate;
-    const listingId = this.nextId++;
+    const listingId = this.nextSearchId++;
     this.listings.set(listingId, { path: "", entries });
     return {
       page: this.slice(listingId, 0, request.pageSize, ""),
