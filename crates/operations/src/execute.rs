@@ -16,7 +16,7 @@ use nexus_shared_types::{
 
 use crate::{
     bin::RecycleBin,
-    copy::{Manifest, copy_tree, delete_tree, fingerprint, remove_originals, size_of_tree},
+    copy::{Manifest, Survey, copy_tree, delete_tree, fingerprint, remove_originals, survey},
     job::{Cancelled, Job},
     journal::{Effect, ItemStatus, Journal},
     manager::TransferMode,
@@ -520,13 +520,23 @@ struct Transfer {
 
 impl Transfer {
     fn run(&mut self, run: &mut Run<'_>, items: &[Item]) -> Result<(), Cancelled> {
-        let mut total = 0;
+        let mut found = Survey::default();
         for item in items {
             if self.copies_data(&item.path) {
-                total += size_of_tree(&item.path, run.job)?;
+                survey(&item.path, &mut found, run.job)?;
+            }
+            if found.cloud_only && !self.allow_hydration {
+                // Nothing has changed yet, so the user can agree and repeat.
+                let message = "It includes files stored online, which must be downloaded first.";
+                run.job.fail(
+                    display_name(&item.path),
+                    error(ErrorCode::HydrationRequired, message),
+                );
+                return Ok(());
             }
         }
-        run.job.update(|operation| operation.total_bytes = total);
+        run.job
+            .update(|operation| operation.total_bytes = found.bytes);
         run.each(items, |run, position, item| self.one(run, position, item))
     }
 

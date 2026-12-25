@@ -609,3 +609,25 @@ fn clipboard_paths_must_name_ordinary_items() {
     }
     assert!(bench.operations.history().unwrap().is_empty());
 }
+
+#[test]
+fn cloud_only_files_are_not_downloaded_without_consent() {
+    let bench = Bench::new();
+    bench.write("from/folder/local.txt", "x");
+    let online = bench.write("from/folder/online.txt", "x");
+    // FILE_ATTRIBUTE_OFFLINE marks the file without a cloud provider.
+    nexus_platform_win::set_attributes(&online, 0x1000).unwrap();
+    let sources = vec![bench.path("from/folder")];
+    let copy = |allow| {
+        let to = bench.path("to");
+        let id = bench
+            .operations
+            .transfer(TransferMode::Copy, sources.clone(), to, allow);
+        bench.finish(id.unwrap()).operation
+    };
+    let refused = copy(false);
+    assert_eq!(refused.state, OperationState::Failed);
+    assert_eq!(refused.failures[0].error.code, ErrorCode::HydrationRequired);
+    assert!(bench.names("to").is_empty());
+    assert_eq!(copy(true).state, OperationState::Succeeded);
+}

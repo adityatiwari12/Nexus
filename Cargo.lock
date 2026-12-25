@@ -1758,6 +1758,7 @@ name = "nexus-desktop"
 version = "0.1.0"
 dependencies = [
  "nexus-filesystem",
+ "nexus-operations",
  "nexus-platform-win",
  "nexus-shared-types",
  "tauri",

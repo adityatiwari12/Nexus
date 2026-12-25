@@ -74,6 +74,8 @@ pub struct PasteRequest {
     pub listing_id: u64,
     /// The user agreed to download cloud-only files.
     pub allow_hydration: bool,
+    /// Pastes only if the clipboard still holds what the user agreed to.
+    pub sequence: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]

@@ -6,6 +6,22 @@ const COMMANDS: &[&str] = &[
     "open_entry",
     "places",
     "show_window_menu",
+    "entry_ids",
+    "locate_entries",
+    "clipboard_state",
+    "write_clipboard",
+    "clear_clipboard",
+    "paste",
+    "delete_entries",
+    "rename_entry",
+    "create_folder",
+    "watch_operations",
+    "resolve_conflict",
+    "cancel_operation",
+    "undo_operation",
+    "operation_history",
+    "clear_operation_history",
+    "close_window",
 ];
 
 fn main() {

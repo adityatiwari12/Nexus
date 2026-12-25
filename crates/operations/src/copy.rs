@@ -35,10 +35,23 @@ pub struct Manifest {
     folders: Vec<PathBuf>,
 }
 
-/// Bytes a copy would transfer. Links are not followed; unreadable folders
-/// count as empty and are reported later, by the copy itself.
-pub fn size_of_tree(path: &Path, job: &Job) -> Result<u64, Cancelled> {
-    let mut total = 0;
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Survey {
+    pub bytes: u64,
+    /// Copying would download files from a cloud provider.
+    pub cloud_only: bool,
+}
+
+impl Survey {
+    fn add(&mut self, file: &Metadata) {
+        self.bytes += file.file_size();
+        self.cloud_only |= is_cloud_only(file.file_attributes());
+    }
+}
+
+/// Looks at what a copy would transfer. Links are not followed; unreadable
+/// folders count as empty and are reported later, by the copy itself.
+pub fn survey(path: &Path, survey: &mut Survey, job: &Job) -> Result<(), Cancelled> {
     let mut pending = vec![verbatim(path)];
     while let Some(path) = pending.pop() {
         job.check()?;
@@ -49,7 +62,7 @@ pub fn size_of_tree(path: &Path, job: &Job) -> Result<u64, Cancelled> {
             continue;
         }
         if !metadata.is_dir() {
-            total += metadata.file_size();
+            survey.add(&metadata);
             continue;
         }
         for entry in fs::read_dir(&path).into_iter().flatten().flatten() {
@@ -57,12 +70,12 @@ pub fn size_of_tree(path: &Path, job: &Job) -> Result<u64, Cancelled> {
             match entry.metadata() {
                 Ok(metadata) if metadata.is_symlink() => {}
                 Ok(metadata) if metadata.is_dir() => pending.push(entry.path()),
-                Ok(metadata) => total += metadata.file_size(),
+                Ok(metadata) => survey.add(&metadata),
                 Err(_) => {}
             }
         }
     }
-    Ok(total)
+    Ok(())
 }
 
 /// Copies a file or a whole folder to a path that does not exist yet.

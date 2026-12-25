@@ -8,4 +8,8 @@ export type PasteRequest = { listingId: number,
 /**
  * The user agreed to download cloud-only files.
  */
-allowHydration: boolean, };
+allowHydration: boolean, 
+/**
+ * Pastes only if the clipboard still holds what the user agreed to.
+ */
+sequence: number | null, };

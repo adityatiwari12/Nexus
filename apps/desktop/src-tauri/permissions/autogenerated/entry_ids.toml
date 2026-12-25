@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-entry-ids"
+description = "Enables the entry_ids command without any pre-configured scope."
+commands.allow = ["entry_ids"]
+
+[[permission]]
+identifier = "deny-entry-ids"
+description = "Denies the entry_ids command without any pre-configured scope."
+commands.deny = ["entry_ids"]

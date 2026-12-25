@@ -1,15 +1,24 @@
 //! Every request the UI can make. Disk access runs on the blocking pool, so
 //! neither the window nor other requests wait for it.
 
-use std::sync::Arc;
+use std::{io, sync::Arc, time::Duration};
 
 use nexus_filesystem::Browser;
+use nexus_operations::{Operations, TransferMode};
+use nexus_platform_win::FileClipboard;
 use nexus_shared_types::{
-    DirectoryPage, ErrorCode, ListRequest, NexusError, OpenRequest, PageRequest, Places,
+    ClipboardRequest, ClipboardState, DeleteRequest, DirectoryPage, EntryIdsRequest, EntryPosition,
+    EntryRef, ErrorCode, ListRequest, LocateRequest, NexusError, OpenRequest, Operation,
+    OperationEvent, PageRequest, PasteRequest, Places, RenameRequest, ResolveRequest, Selection,
 };
-use tauri::{State, WebviewWindow, async_runtime};
+use tauri::{State, WebviewWindow, async_runtime, ipc::Channel};
 
 type Engine<'a> = State<'a, Arc<Browser>>;
+/// File operations, or the reason they are unavailable.
+pub type Files = Result<Arc<Operations>, NexusError>;
+
+/// Longer than any file needs to reach a safe point after a cancellation.
+const STOP_TIMEOUT: Duration = Duration::from_secs(30);
 
 async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, NexusError> + Send + 'static,
@@ -67,13 +76,250 @@ pub async fn places() -> Result<Places, NexusError> {
 /// Opens the Windows window menu for the calling window only.
 #[tauri::command]
 pub async fn show_window_menu(window: WebviewWindow, at_pointer: bool) -> Result<(), NexusError> {
-    let failed = |_| NexusError::new(ErrorCode::IoError, "The window is not available.");
-    let handle = window.hwnd().map_err(failed)?.0 as isize;
+    let handle = handle_of(&window)?;
     // Menus belong to the thread that owns the window.
     window
         .run_on_main_thread(move || {
             // The menu is optional: every command in it has another control.
             let _ = nexus_platform_win::show_window_menu(handle, at_pointer);
         })
-        .map_err(failed)
+        .map_err(|_| window_gone())
+}
+
+fn window_gone() -> NexusError {
+    NexusError::new(ErrorCode::IoError, "The window is not available.")
+}
+
+fn handle_of(window: &WebviewWindow) -> Result<isize, NexusError> {
+    Ok(window.hwnd().map_err(|_| window_gone())?.0 as isize)
+}
+
+fn clipboard_error(_: io::Error) -> NexusError {
+    NexusError::new(
+        ErrorCode::InUse,
+        "Another program is using the clipboard. Try again.",
+    )
+}
+
+fn summary(files: &FileClipboard) -> ClipboardState {
+    ClipboardState {
+        count: u32::try_from(files.paths.len()).unwrap_or(u32::MAX),
+        cut: files.cut,
+        sequence: files.sequence,
+    }
+}
+
+#[tauri::command]
+pub async fn entry_ids(
+    engine: Engine<'_>,
+    request: EntryIdsRequest,
+) -> Result<Vec<u32>, NexusError> {
+    let engine = Arc::clone(&engine);
+    blocking(move || engine.entry_ids(&request)).await
+}
+
+#[tauri::command]
+pub async fn locate_entries(
+    engine: Engine<'_>,
+    request: LocateRequest,
+) -> Result<Vec<EntryPosition>, NexusError> {
+    let engine = Arc::clone(&engine);
+    blocking(move || engine.locate(&request)).await
+}
+
+/// Describes the files on the clipboard without revealing their paths.
+#[tauri::command]
+pub async fn clipboard_state(window: WebviewWindow) -> Result<Option<ClipboardState>, NexusError> {
+    let handle = handle_of(&window)?;
+    blocking(move || {
+        let files = nexus_platform_win::clipboard_files(handle).map_err(clipboard_error)?;
+        Ok(files.as_ref().map(summary))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn write_clipboard(
+    window: WebviewWindow,
+    engine: Engine<'_>,
+    request: ClipboardRequest,
+) -> Result<ClipboardState, NexusError> {
+    let handle = handle_of(&window)?;
+    let engine = Arc::clone(&engine);
+    blocking(move || {
+        let paths: Vec<_> = engine
+            .targets(&request.selection)?
+            .into_iter()
+            .map(|target| target.path)
+            .collect();
+        if paths.is_empty() {
+            return Err(NexusError::new(
+                ErrorCode::Unsupported,
+                "Nothing is selected.",
+            ));
+        }
+        let sequence =
+            nexus_platform_win::copy_files(handle, &paths, request.cut).map_err(clipboard_error)?;
+        Ok(summary(&FileClipboard {
+            paths,
+            cut: request.cut,
+            sequence,
+        }))
+    })
+    .await
+}
+
+/// Forgets cut files after they were moved, unless the clipboard changed.
+#[tauri::command]
+pub async fn clear_clipboard(window: WebviewWindow, sequence: u32) -> Result<(), NexusError> {
+    let handle = handle_of(&window)?;
+    blocking(move || nexus_platform_win::clear_files(handle, sequence).map_err(clipboard_error))
+        .await
+}
+
+#[tauri::command]
+pub async fn paste(
+    window: WebviewWindow,
+    engine: Engine<'_>,
+    files: State<'_, Files>,
+    request: PasteRequest,
+) -> Result<i64, NexusError> {
+    let handle = handle_of(&window)?;
+    let engine = Arc::clone(&engine);
+    let operations = files.inner().clone()?;
+    blocking(move || {
+        let folder = engine.folder(request.listing_id)?;
+        let found = nexus_platform_win::clipboard_files(handle)
+            .map_err(clipboard_error)?
+            .ok_or_else(|| {
+                NexusError::new(ErrorCode::Unsupported, "There are no files to paste.")
+            })?;
+        if request
+            .sequence
+            .is_some_and(|sequence| sequence != found.sequence)
+        {
+            return Err(NexusError::new(
+                ErrorCode::StaleEntry,
+                "The clipboard changed. Copy the files again.",
+            ));
+        }
+        let mode = if found.cut {
+            TransferMode::Move
+        } else {
+            TransferMode::Copy
+        };
+        operations.transfer(mode, found.paths, folder, request.allow_hydration)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn delete_entries(
+    engine: Engine<'_>,
+    files: State<'_, Files>,
+    request: DeleteRequest,
+) -> Result<i64, NexusError> {
+    let engine = Arc::clone(&engine);
+    let operations = files.inner().clone()?;
+    blocking(move || operations.delete(engine.targets(&request.selection)?, request.permanent))
+        .await
+}
+
+#[tauri::command]
+pub async fn rename_entry(
+    engine: Engine<'_>,
+    files: State<'_, Files>,
+    request: RenameRequest,
+) -> Result<Operation, NexusError> {
+    let engine = Arc::clone(&engine);
+    let operations = files.inner().clone()?;
+    blocking(move || {
+        let EntryRef {
+            listing_id,
+            entry_id,
+        } = request.entry;
+        let selection = Selection {
+            listing_id,
+            entry_ids: vec![entry_id],
+        };
+        operations.rename(engine.targets(&selection)?.remove(0), request.name)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn create_folder(
+    engine: Engine<'_>,
+    files: State<'_, Files>,
+    listing_id: u64,
+) -> Result<Operation, NexusError> {
+    let engine = Arc::clone(&engine);
+    let operations = files.inner().clone()?;
+    blocking(move || operations.create_folder(engine.folder(listing_id)?)).await
+}
+
+/// Sends every change of every operation until another caller takes over.
+#[tauri::command]
+pub async fn watch_operations(
+    files: State<'_, Files>,
+    events: Channel<OperationEvent>,
+) -> Result<(), NexusError> {
+    files.inner().clone()?.listen(Box::new(move |event| {
+        // Fails only when the window is gone; the operation goes on.
+        let _ = events.send(event);
+    }));
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn resolve_conflict(
+    files: State<'_, Files>,
+    request: ResolveRequest,
+) -> Result<(), NexusError> {
+    files.inner().clone()?.resolve(&request)
+}
+
+#[tauri::command]
+pub async fn cancel_operation(files: State<'_, Files>, id: i64) -> Result<(), NexusError> {
+    files.inner().clone()?.cancel(id);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn undo_operation(files: State<'_, Files>, id: i64) -> Result<i64, NexusError> {
+    let operations = files.inner().clone()?;
+    blocking(move || operations.undo(id)).await
+}
+
+#[tauri::command]
+pub async fn operation_history(files: State<'_, Files>) -> Result<Vec<Operation>, NexusError> {
+    let operations = files.inner().clone()?;
+    blocking(move || operations.history()).await
+}
+
+#[tauri::command]
+pub async fn clear_operation_history(files: State<'_, Files>) -> Result<(), NexusError> {
+    let operations = files.inner().clone()?;
+    blocking(move || operations.clear_history()).await
+}
+
+/// Stops running operations at a safe point, then closes the window.
+#[tauri::command]
+pub async fn close_window(
+    window: WebviewWindow,
+    files: State<'_, Files>,
+) -> Result<(), NexusError> {
+    if let Ok(operations) = files.inner().clone() {
+        blocking(move || {
+            if operations.stop(STOP_TIMEOUT) {
+                return Ok(());
+            }
+            Err(NexusError::new(
+                ErrorCode::InUse,
+                "Windows is still finishing a file. Try again in a moment.",
+            ))
+        })
+        .await?;
+    }
+    window.destroy().map_err(|_| window_gone())
 }
