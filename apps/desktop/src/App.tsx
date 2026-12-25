@@ -325,7 +325,7 @@ function Shell({ api, host }: { api: NexusApi; host: WindowApi }) {
             {panes.map((pane, index) => (
               <section
                 key={index}
-                aria-label={split ? (index === 0 ? "Left side" : "Right side") : "Current view"}
+                aria-label={split ? (index === 0 ? "Left side" : "Right side") : undefined}
                 data-pane={pane === explorer ? "active" : "other"}
                 onFocusCapture={() => {
                   focusPane(pane);
