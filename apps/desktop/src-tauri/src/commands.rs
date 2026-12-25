@@ -15,14 +15,14 @@ use nexus_shared_types::{
     EntryIdsRequest, EntryPosition, EntryRef, ErrorCode, ExcerptsRequest, IndexChange, IndexStatus,
     ListRequest, LocateRequest, Location, NexusError, OpenRequest, Operation, OperationEvent,
     PageRequest, PasteRequest, Places, Preview, PreviewRequest, RenameRequest, ResolveRequest,
-    RulePreview, SearchPage, SearchRequest, Selection,
+    RulePreview, SearchPage, SearchRequest, Selection, ShellAction, ShellRequest,
 };
 use tauri::{
     State, WebviewWindow, async_runtime,
     ipc::{Channel, Response},
 };
 
-use crate::preview::Previews;
+use crate::{live::LiveFolders, preview::Previews};
 
 type Engine<'a> = State<'a, Arc<Browser>>;
 /// File operations, or the reason they are unavailable.
@@ -565,4 +565,65 @@ pub async fn preview_rule(
     rule: DownloadRule,
 ) -> Result<RulePreview, NexusError> {
     downloads.preview(rule)
+}
+
+/// Reports changes in the folder a pane shows, until the pane asks again.
+#[tauri::command]
+pub async fn watch_folder(
+    engine: Engine<'_>,
+    live: State<'_, Arc<LiveFolders>>,
+    pane: u8,
+    listing_id: Option<u64>,
+    events: Channel<()>,
+) -> Result<(), NexusError> {
+    let (engine, live) = (Arc::clone(&engine), Arc::clone(&live));
+    blocking(move || {
+        let folder = listing_id.map(|id| engine.folder(id)).transpose()?;
+        let notify = move || {
+            // Fails only when the window is gone.
+            let _ = events.send(());
+        };
+        live.follow(pane & 1, folder, Box::new(notify));
+        Ok(())
+    })
+    .await
+}
+
+/// Opens a window of Windows about listed items.
+#[tauri::command]
+pub async fn shell_action(
+    window: WebviewWindow,
+    engine: Engine<'_>,
+    request: ShellRequest,
+) -> Result<(), NexusError> {
+    let paths: Vec<PathBuf> = engine
+        .targets(&request.selection)?
+        .into_iter()
+        .map(|target| target.path)
+        .collect();
+    let Some(first) = paths.first().cloned() else {
+        return Err(NexusError::new(
+            ErrorCode::Unsupported,
+            "Nothing is selected.",
+        ));
+    };
+    match request.action {
+        ShellAction::OpenWith => {
+            let handle = handle_of(&window)?;
+            blocking(move || nexus_platform_win::show_open_with(handle, &first)).await
+        }
+        ShellAction::ShowInExplorer => {
+            blocking(move || nexus_platform_win::reveal_in_explorer(paths)).await
+        }
+        ShellAction::Properties => {
+            // Its window stays open and belongs to the thread that made it.
+            let (sender, answer) = std::sync::mpsc::channel();
+            window
+                .run_on_main_thread(move || {
+                    let _ = sender.send(nexus_platform_win::show_properties(&paths));
+                })
+                .map_err(|_| window_gone())?;
+            blocking(move || answer.recv().map_err(|_| window_gone())?).await
+        }
+    }
 }

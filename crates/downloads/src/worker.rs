@@ -231,7 +231,7 @@ impl Worker {
 
     fn watch(&mut self, folder: &Path) {
         let sender = self.sender.clone();
-        let watcher = Watcher::new(folder, move |event| {
+        let watcher = Watcher::new(folder, true, move |event| {
             let below = |folders: &[PathBuf]| folders.iter().any(|p| !p.as_os_str().is_empty());
             let _ = sender.send(match event {
                 WatchEvent::Changed(folders) => Message::Changed {

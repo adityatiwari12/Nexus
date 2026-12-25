@@ -184,6 +184,19 @@ function withPage(pages: ReadonlyMap<number, Entry[]>, page: number, entries: En
   return next;
 }
 
+/** Whether a folder looks as before, as far as it was read again. */
+function isSame(before: FolderState | null, after: ReadyFolder): boolean {
+  return (
+    before?.status === "ready" &&
+    before.total === after.total &&
+    before.hiddenCount === after.hiddenCount &&
+    before.unreadableCount === after.unreadableCount &&
+    [...after.pages].every(
+      ([page, entries]) => JSON.stringify(before.pages.get(page)) === JSON.stringify(entries),
+    )
+  );
+}
+
 /** Names of the selected entries that are in memory. */
 function loadedNames(folder: ReadyFolder, selection: ReadonlySet<number>): string[] {
   if (selection.size === 0) return [];
@@ -404,6 +417,7 @@ export function createExplorerStore(api: NexusApi): ExplorerStore {
         }
         if (activeRequest !== requestId) return;
         activeRequest = null;
+        if (names.length === 0 && isSame(get().folder, { ...ready, pages })) return;
         resetPages();
         Object.assign(viewport, { listingId, active, reveal });
         setSelection(found.map(({ id }) => id));

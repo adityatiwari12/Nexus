@@ -32,6 +32,7 @@ import type {
   RulePreview,
   SearchPage,
   SearchRequest,
+  ShellRequest,
 } from "./types";
 
 /** Everything the interface may ask of the engine. */
@@ -77,6 +78,10 @@ export interface NexusApi {
   assignSource(request: AssignRequest): Promise<void>;
   /** What a rule would do now. Moves nothing. */
   previewRule(rule: DownloadRule): Promise<RulePreview>;
+  /** Reports changes in the folder a pane shows, until the pane asks again. */
+  watchFolder(pane: number, listingId: number | null, onChange: () => void): Promise<void>;
+  /** Opens a window of Windows about the selection. */
+  shellAction(request: ShellRequest): Promise<void>;
 }
 
 export const tauriApi: NexusApi = {
@@ -114,6 +119,9 @@ export const tauriApi: NexusApi = {
   listDownloads: (request) => invoke("list_downloads", { request }),
   assignSource: (request) => invoke("assign_source", { request }),
   previewRule: (rule) => invoke("preview_rule", { rule }),
+  watchFolder: (pane, listingId, onChange) =>
+    invoke("watch_folder", { pane, listingId, events: new Channel(onChange) }),
+  shellAction: (request) => invoke("shell_action", { request }),
 };
 
 export function toNexusError(error: unknown): NexusError {

@@ -236,3 +236,22 @@ pub enum OperationEvent {
     /// The window was asked to close while operations are running.
     CloseRequested,
 }
+
+/// Something Windows does with items, in a window of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum ShellAction {
+    Properties,
+    /// Lets the user choose a program, for one file.
+    OpenWith,
+    ShowInExplorer,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[ts(export)]
+pub struct ShellRequest {
+    pub selection: Selection,
+    pub action: ShellAction,
+}

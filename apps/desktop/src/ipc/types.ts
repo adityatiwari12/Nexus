@@ -51,6 +51,8 @@ export type { RulePreview } from "./bindings/RulePreview";
 export type { SearchPage } from "./bindings/SearchPage";
 export type { SearchRequest } from "./bindings/SearchRequest";
 export type { Selection } from "./bindings/Selection";
+export type { ShellAction } from "./bindings/ShellAction";
+export type { ShellRequest } from "./bindings/ShellRequest";
 export type { SortDirection } from "./bindings/SortDirection";
 export type { SortKey } from "./bindings/SortKey";
 export type { SourceCount } from "./bindings/SourceCount";

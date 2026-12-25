@@ -35,7 +35,7 @@ import {
   ROW_HEIGHT,
   usePreferences,
 } from "../../state/preferences";
-import { FolderItems, SelectionItems } from "./FileCommands";
+import { FolderItems, SelectionItems, useShellAction } from "./FileCommands";
 import { FILE_LIST_ID } from "./focus";
 import { QuickLook } from "./QuickLook";
 import { RenameInput } from "./RenameInput";
@@ -266,6 +266,7 @@ function EntryMenu({ folder, entry, onPreview, onSetSource }: EntryMenuProps) {
   const activate = useExplorer((s) => s.activate);
   const openInBackground = useTabs((s) => s.openInBackground);
   const showInFolder = useExplorer((s) => s.showInFolder);
+  const shell = useShellAction();
   // These act on the clicked item, so they would mislead for a selection.
   const setSource = folder.layout === "downloads" && (
     <>
@@ -286,6 +287,15 @@ function EntryMenu({ folder, entry, onPreview, onSetSource }: EntryMenuProps) {
       <Menu.Item shortcut="Enter" onSelect={() => void activate(entry)}>
         Open
       </Menu.Item>
+      {entry.kind !== "directory" && (
+        <Menu.Item
+          onSelect={() => {
+            shell("openWith");
+          }}
+        >
+          Open with…
+        </Menu.Item>
+      )}
       {entry.kind !== "directory" && (
         <Menu.Item shortcut="Space" onSelect={onPreview}>
           Quick look
@@ -401,6 +411,7 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
   const ensureRange = useExplorer((s) => s.ensureRange);
   const openInBackground = useTabs((s) => s.openInBackground);
   const renamingId = useExplorer((s) => s.renamingId);
+  const shell = useShellAction();
   const cut = useOperations((s) => (s.cut?.listingId === folder.listingId ? s.cut.ids : null));
   const scroller = useRef<HTMLDivElement>(null);
   const [menuEntry, setMenuEntry] = useState<Entry | null>(null);
@@ -522,6 +533,11 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
   }
 
   function onKeyDown(event: KeyboardEvent) {
+    if (event.target === event.currentTarget && event.altKey && event.key === "Enter") {
+      event.preventDefault();
+      if (selection.size > 0) shell("properties");
+      return;
+    }
     if (event.target !== event.currentTarget || event.altKey) return;
     if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
       event.preventDefault();

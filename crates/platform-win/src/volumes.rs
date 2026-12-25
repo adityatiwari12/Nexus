@@ -1,5 +1,7 @@
 #![expect(unsafe_code, reason = "Windows volume API")]
 
+use std::path::{Component, Path, Prefix};
+
 use nexus_shared_types::{Volume, VolumeKind};
 use windows::{
     Win32::{
@@ -30,6 +32,20 @@ pub fn volumes() -> Vec<Volume> {
         .filter(|(bit, _)| mask & (1 << bit) != 0)
         .filter_map(|(_, letter)| describe(&format!("{letter}:\\")))
         .collect()
+}
+
+/// Changes are reported by the drive itself only for fixed local drives.
+/// Watching a removable one would keep it from being ejected.
+pub fn can_watch(path: &Path) -> bool {
+    let Some(Component::Prefix(prefix)) = path.components().next() else {
+        return false;
+    };
+    let Prefix::Disk(letter) = prefix.kind() else {
+        return false;
+    };
+    let root = HSTRING::from(format!("{}:\\", char::from(letter)));
+    // SAFETY: `root` is a valid NUL-terminated string that outlives the call.
+    matches!(unsafe { GetDriveTypeW(&root) }, DRIVE_FIXED | DRIVE_RAMDISK)
 }
 
 fn describe(root: &str) -> Option<Volume> {

@@ -75,6 +75,40 @@ describe("App", () => {
     expect(within(alert).getByRole("button", { name: "Try again" })).toBeTruthy();
   });
 
+  it("follows changes other programs make in the folder", async () => {
+    const user = await openDownloads();
+    await user.click(await screen.findByText("file-3.txt"));
+    const before = api.watched.get(0);
+    expect(before?.listingId).toBe(1);
+    act(() => before?.notify());
+    await waitFor(() => {
+      expect(api.listRequests).toHaveLength(2);
+    });
+    // Nothing looks different, so the list stays as it is.
+    expect(api.watched.get(0)).toBe(before);
+    api.folders.set(downloads, [
+      makeEntry(0, { name: "new.txt" }),
+      makeEntry(1, { name: "file-3.txt" }),
+    ]);
+    act(() => before?.notify());
+    expect(await screen.findByText("new.txt", {}, { timeout: 2000 })).toBeTruthy();
+    const kept = screen.getByText("file-3.txt").closest("[role=row]");
+    expect(kept?.getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("opens windows of Windows about the selection", async () => {
+    const user = await openDownloads();
+    await user.click(await screen.findByText("file-3.txt"));
+    await user.keyboard("{Alt>}{Enter}{/Alt}");
+    await user.pointer({ target: screen.getByText("file-3.txt"), keys: "[MouseRight]" });
+    await user.click(await screen.findByRole("menuitem", { name: "Open with…" }));
+    const selection = { listingId: 1, entryIds: [3] };
+    expect(api.shellRequests).toEqual([
+      { selection, action: "properties" },
+      { selection, action: "openWith" },
+    ]);
+  });
+
   it("switches and remembers the theme", async () => {
     const user = userEvent.setup();
     const first = render(<App api={api} host={host} />);

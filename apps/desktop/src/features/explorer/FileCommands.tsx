@@ -1,5 +1,24 @@
 import type { MenuParts } from "../../components/menu";
-import { useExplorer, useOperations } from "../../state/context";
+import type { ShellAction } from "../../ipc/types";
+import { toNexusError } from "../../ipc/client";
+import { useApi, useExplorer, useExplorerStore, useOperations } from "../../state/context";
+
+/** Opens a window of Windows about the selection, or says why not. */
+export function useShellAction(): (action: ShellAction) => void {
+  const api = useApi();
+  const explorer = useExplorerStore();
+  return (action) => {
+    const { folder, selection, notify } = explorer.getState();
+    if (folder?.status !== "ready") return;
+    const request = {
+      selection: { listingId: folder.listingId, entryIds: [...selection] },
+      action,
+    };
+    api.shellAction(request).catch((error: unknown) => {
+      notify({ message: toNexusError(error).message });
+    });
+  };
+}
 
 /** What can be done with the selection, for the context menu. */
 export function SelectionItems({ menu: Menu }: { menu: MenuParts }) {
@@ -7,6 +26,7 @@ export function SelectionItems({ menu: Menu }: { menu: MenuParts }) {
   const copy = useOperations((s) => s.copy);
   const remove = useOperations((s) => s.remove);
   const startRename = useExplorer((s) => s.startRename);
+  const shell = useShellAction();
   const only = useExplorer((s) => (s.selection.size === 1 ? [...s.selection][0] : undefined));
   return (
     <>
@@ -29,6 +49,24 @@ export function SelectionItems({ menu: Menu }: { menu: MenuParts }) {
       )}
       <Menu.Item shortcut="Delete" disabled={count === 0} onSelect={() => void remove(false)}>
         Move to Recycle Bin
+      </Menu.Item>
+      <Menu.Separator />
+      <Menu.Item
+        disabled={count === 0}
+        onSelect={() => {
+          shell("showInExplorer");
+        }}
+      >
+        Show in Explorer
+      </Menu.Item>
+      <Menu.Item
+        shortcut="Alt+Enter"
+        disabled={count === 0}
+        onSelect={() => {
+          shell("properties");
+        }}
+      >
+        Properties
       </Menu.Item>
     </>
   );

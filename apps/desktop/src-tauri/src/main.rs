@@ -2,11 +2,13 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod live;
 mod preview;
 
 use std::{path::PathBuf, sync::Arc};
 
 use commands::Files;
+use live::LiveFolders;
 use nexus_content::Content;
 use nexus_downloads::{Downloads, Link, host};
 use nexus_filesystem::Browser;
@@ -57,6 +59,7 @@ fn main() {
     }
     tauri::Builder::default()
         .manage(Arc::new(Browser::default()))
+        .manage(Arc::new(LiveFolders::default()))
         .setup(move |app| {
             let folder = app.path().app_local_data_dir()?;
             // Browsing still works without the journal; changing files does
@@ -124,6 +127,8 @@ fn main() {
             commands::list_downloads,
             commands::assign_source,
             commands::preview_rule,
+            commands::watch_folder,
+            commands::shell_action,
         ])
         .run(context)
         .expect("Nexus could not start its window");

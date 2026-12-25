@@ -32,6 +32,7 @@ import type {
   RulePreview,
   SearchPage,
   SearchRequest,
+  ShellRequest,
 } from "../ipc/types";
 
 export function makeEntry(id: number, overrides: Partial<Entry> = {}): Entry {
@@ -340,6 +341,20 @@ export class FakeApi implements NexusApi {
   previewRule(rule: DownloadRule): Promise<RulePreview> {
     this.trials.push(rule);
     return Promise.resolve(this.trial);
+  }
+
+  /** The listing each pane shows, and how to report a change in it. */
+  watched = new Map<number, { listingId: number | null; notify: () => void }>();
+  shellRequests: ShellRequest[] = [];
+
+  watchFolder(pane: number, listingId: number | null, notify: () => void): Promise<void> {
+    this.watched.set(pane, { listingId, notify });
+    return Promise.resolve();
+  }
+
+  shellAction(request: ShellRequest): Promise<void> {
+    this.shellRequests.push(request);
+    return Promise.resolve();
   }
 
   private slice(id: number, offset: number, size: number, filter: string): DirectoryPage {

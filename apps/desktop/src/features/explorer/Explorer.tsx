@@ -5,6 +5,7 @@ import type { FolderState } from "../../state/explorer";
 import { ContextMenu } from "../../components/menu";
 import { FileList, FolderMenu } from "./FileList";
 import { Message } from "./Message";
+import { useLiveFolder } from "./useFreshList";
 
 const ERRORS: Partial<Record<ErrorCode, [LucideIcon, string]>> = {
   ACCESS_DENIED: [Lock, "You can’t open this folder"],
@@ -81,6 +82,7 @@ function Content({ folder }: { folder: FolderState }) {
 }
 
 export function Explorer({ folder }: { folder: FolderState }) {
+  useLiveFolder();
   return (
     <main className="flex min-h-0 min-w-0 flex-1 flex-col">
       <Content folder={folder} />

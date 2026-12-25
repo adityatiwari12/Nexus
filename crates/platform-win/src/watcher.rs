@@ -45,7 +45,7 @@ pub enum WatchEvent {
     Ended,
 }
 
-/// Reports changes anywhere below a folder until it is dropped.
+/// Reports changes in a folder until it is dropped.
 pub struct Watcher {
     stop: OwnedHandle,
     thread: Option<JoinHandle<()>>,
@@ -60,10 +60,11 @@ fn event() -> io::Result<OwnedHandle> {
 }
 
 impl Watcher {
-    /// Changes are recorded from the moment this returns. `notify` runs on a
-    /// thread of its own.
+    /// Changes are recorded from the moment this returns, with `deep` also
+    /// those anywhere below the folder. `notify` runs on a thread of its own.
     pub fn new(
         path: &Path,
+        deep: bool,
         mut notify: impl FnMut(WatchEvent) + Send + 'static,
     ) -> io::Result<Self> {
         let folder = OpenOptions::new()
@@ -72,7 +73,7 @@ impl Watcher {
             .open(verbatim(path))?;
         let stop = event()?;
         let stopped = stop.try_clone()?;
-        let mut request = Request::new(folder)?;
+        let mut request = Request::new(folder, deep)?;
         request.start()?;
         let thread = thread::Builder::new()
             .name("watcher".into())
@@ -117,6 +118,7 @@ impl Drop for Watcher {
 /// it completes, so both stay in place on the heap and `drop` waits for it.
 struct Request {
     folder: File,
+    deep: bool,
     done: OwnedHandle,
     buffer: Box<[u32]>,
     overlapped: Box<OVERLAPPED>,
@@ -128,9 +130,10 @@ struct Request {
 unsafe impl Send for Request {}
 
 impl Request {
-    fn new(folder: File) -> io::Result<Self> {
+    fn new(folder: File, deep: bool) -> io::Result<Self> {
         Ok(Self {
             folder,
+            deep,
             done: event()?,
             buffer: vec![0; BUFFER_UNITS].into(),
             overlapped: Box::default(),
@@ -154,7 +157,7 @@ impl Request {
                 self.folder(),
                 self.buffer.as_mut_ptr().cast(),
                 (BUFFER_UNITS * size_of::<u32>()) as u32,
-                true,
+                self.deep,
                 FILE_NOTIFY_CHANGE_FILE_NAME
                     | FILE_NOTIFY_CHANGE_DIR_NAME
                     | FILE_NOTIFY_CHANGE_ATTRIBUTES
@@ -260,7 +263,7 @@ mod tests {
 
     fn watch(path: &Path) -> (Watcher, Receiver<WatchEvent>) {
         let (sender, receiver) = mpsc::channel();
-        let watcher = Watcher::new(path, move |event| {
+        let watcher = Watcher::new(path, true, move |event| {
             let _ = sender.send(event);
         });
         (watcher.unwrap(), receiver)
@@ -294,7 +297,7 @@ mod tests {
     fn changes_made_while_an_event_is_handled_are_not_missed() {
         let dir = tempfile::tempdir().unwrap();
         let (sender, events) = mpsc::channel();
-        let _watcher = Watcher::new(dir.path(), move |event| {
+        let _watcher = Watcher::new(dir.path(), true, move |event| {
             thread::sleep(Duration::from_millis(50));
             let _ = sender.send(event);
         })
@@ -313,10 +316,28 @@ mod tests {
     }
 
     #[test]
+    fn a_shallow_watcher_ignores_what_is_below() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir_all(dir.path().join("a/b")).unwrap();
+        let (sender, events) = mpsc::channel();
+        let _watcher = Watcher::new(dir.path(), false, move |event| {
+            let _ = sender.send(event);
+        })
+        .unwrap();
+        fs::write(dir.path().join("a/b/deep"), "").unwrap();
+        fs::write(dir.path().join("here"), "").unwrap();
+        let WatchEvent::Changed(paths) = events.recv_timeout(Duration::from_secs(5)).unwrap()
+        else {
+            panic!("nothing was reported");
+        };
+        assert_eq!(paths, [PathBuf::new()]);
+    }
+
+    #[test]
     fn overflow_is_reported() {
         let dir = tempfile::tempdir().unwrap();
         let (sender, events) = mpsc::channel();
-        let _watcher = Watcher::new(dir.path(), move |event| {
+        let _watcher = Watcher::new(dir.path(), true, move |event| {
             if sender.send(event).is_ok() {
                 thread::sleep(Duration::from_millis(700));
             }

@@ -35,6 +35,8 @@ const COMMANDS: &[&str] = &[
     "list_downloads",
     "assign_source",
     "preview_rule",
+    "watch_folder",
+    "shell_action",
 ];
 
 fn main() {

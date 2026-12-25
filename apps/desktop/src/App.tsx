@@ -252,7 +252,7 @@ function Shell({ api, host }: { api: NexusApi; host: WindowApi }) {
           ) : route?.kind === "downloads" ? (
             <DownloadsView key={`downloads ${activeId}`} source={route.source} />
           ) : folder ? (
-            <Explorer folder={folder} />
+            <Explorer key={`folder ${activeId}`} folder={folder} />
           ) : (
             <Home places={places} retry={retryPlaces} />
           )}

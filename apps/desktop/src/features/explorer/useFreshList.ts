@@ -1,24 +1,17 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import type { StoreApi } from "zustand/vanilla";
-import { useExplorerStore } from "../../state/context";
+import { useApi, useExplorer, useExplorerStore } from "../../state/context";
 
 /** Lists are read again at most this often while files change. */
 const REFRESH_INTERVAL = 1000;
 
-/**
- * Reads the list again when `versionOf` changes, without disturbing what the
- * user is doing. `versionOf` must not change between renders.
- */
-export function useFreshList<T>(
-  source: StoreApi<T>,
-  versionOf: (state: T) => string,
-  active: boolean,
-) {
+type Subscribe = (onChange: () => void) => () => void;
+
+/** Reads the list again after changes, without disturbing the user. */
+function useRefreshOn(subscribe: Subscribe) {
   const explorer = useExplorerStore();
   useEffect(() => {
-    if (!active) return;
     let timer: number | undefined;
-    let seen = versionOf(source.getState());
     let refreshed = -Infinity;
     const refresh = () => {
       timer = undefined;
@@ -34,9 +27,7 @@ export function useFreshList<T>(
       refreshed = performance.now();
       void again();
     };
-    const unsubscribe = source.subscribe((state) => {
-      if (versionOf(state) === seen) return;
-      seen = versionOf(state);
+    const unsubscribe = subscribe(() => {
       // One change shows at once; many in a row show together.
       const wait = refreshed + REFRESH_INTERVAL - performance.now();
       timer ??= window.setTimeout(refresh, Math.max(0, wait));
@@ -45,7 +36,7 @@ export function useFreshList<T>(
       unsubscribe();
       window.clearTimeout(timer);
     };
-  }, [explorer, source, versionOf, active]);
+  }, [explorer, subscribe]);
   // A tab may have been out of view while files changed.
   const returned = useRef(false);
   useEffect(() => {
@@ -54,4 +45,52 @@ export function useFreshList<T>(
     const { folder, refresh } = explorer.getState();
     if (folder?.status === "ready") void refresh();
   }, [explorer]);
+}
+
+/**
+ * Reads the list again when `versionOf` changes. `versionOf` must not change
+ * between renders.
+ */
+export function useFreshList<T>(
+  source: StoreApi<T>,
+  versionOf: (state: T) => string,
+  active: boolean,
+) {
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      if (!active) return () => undefined;
+      let seen = versionOf(source.getState());
+      return source.subscribe((state) => {
+        if (versionOf(state) === seen) return;
+        seen = versionOf(state);
+        onChange();
+      });
+    },
+    [source, versionOf, active],
+  );
+  useRefreshOn(subscribe);
+}
+
+/** Follows changes that any program makes in the folder on screen. */
+export function useLiveFolder() {
+  const api = useApi();
+  const listingId = useExplorer((s) =>
+    s.folder?.status === "ready" && s.folder.layout === "folder" ? s.folder.listingId : null,
+  );
+  const notify = useRef<() => void>(() => undefined);
+  const subscribe = useCallback((onChange: () => void) => {
+    notify.current = onChange;
+    return () => {
+      notify.current = () => undefined;
+    };
+  }, []);
+  useRefreshOn(subscribe);
+  useEffect(() => {
+    // Without it the folder is as fresh as the last refresh.
+    api
+      .watchFolder(0, listingId, () => {
+        notify.current();
+      })
+      .catch(() => undefined);
+  }, [api, listingId]);
 }

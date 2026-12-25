@@ -171,12 +171,6 @@ fn start_readers(answers: &Sender<Message>) -> Sender<Job> {
     sender
 }
 
-/// Changes are reported by the drive itself only for fixed local drives.
-/// Watching a removable one would keep it from being ejected.
-fn can_watch(path: &Path) -> bool {
-    volume_kind(path).is_some_and(|kind| matches!(kind, VolumeKind::Fixed | VolumeKind::Ram))
-}
-
 fn volume_kind(path: &Path) -> Option<VolumeKind> {
     let volumes = nexus_platform_win::volumes();
     let found = volumes
@@ -679,10 +673,10 @@ impl Worker {
     fn start_check(&mut self, index: usize) {
         let root = &mut self.roots[index];
         // Watching first means that no change falls between the two.
-        if root.watcher.is_none() && can_watch(&root.path) {
+        if root.watcher.is_none() && nexus_platform_win::can_watch(&root.path) {
             self.numbers += 1;
             let (number, sender) = (self.numbers, self.sender.clone());
-            root.watcher = Watcher::new(&root.path, move |event| {
+            root.watcher = Watcher::new(&root.path, true, move |event| {
                 let _ = sender.send(Message::Watch(number, event));
             })
             .ok()

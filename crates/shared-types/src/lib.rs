@@ -27,7 +27,8 @@ pub use listing::{
 pub use operation::{
     ClipboardRequest, ClipboardState, Conflict, ConflictAction, DeleteRequest, EntryIdsRequest,
     EntryPosition, Failure, ItemDetails, LocateRequest, Operation, OperationEvent, OperationKind,
-    OperationState, PasteRequest, RenameRequest, ResolveRequest, Selection,
+    OperationState, PasteRequest, RenameRequest, ResolveRequest, Selection, ShellAction,
+    ShellRequest,
 };
 pub use places::{KnownFolder, KnownFolderKind, Places, Volume, VolumeKind};
 pub use search::{
