@@ -52,6 +52,8 @@ const COMMANDS: &[&str] = &[
 ];
 
 fn main() {
+    // The linker writes a hash of the program where it would write the time.
+    println!("cargo::rustc-link-arg-bins=/Brepro");
     tauri_build::try_build(
         tauri_build::Attributes::new()
             .app_manifest(tauri_build::AppManifest::new().commands(COMMANDS)),
