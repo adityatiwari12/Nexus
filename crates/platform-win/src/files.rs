@@ -152,7 +152,7 @@ fn full_identity(file: &File) -> io::Result<FileIdentity> {
 }
 
 /// FAT and some network filesystems only know 64-bit identifiers.
-fn short_identity(file: &File) -> io::Result<FileIdentity> {
+pub(crate) fn short_identity(file: &File) -> io::Result<FileIdentity> {
     let mut info = BY_HANDLE_FILE_INFORMATION::default();
     // SAFETY: the handle is open and `info` is a valid output buffer.
     unsafe { GetFileInformationByHandle(HANDLE(file.as_raw_handle()), &mut info) }
