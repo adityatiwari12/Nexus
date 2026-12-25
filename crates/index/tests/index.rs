@@ -448,3 +448,101 @@ fn searching_works_while_locations_are_read_and_removed() {
     fixture.wait_until_ready();
     assert_eq!(fixture.index().status().roots[0].items, 1040);
 }
+
+/// Twenty folders, then changes of every kind while Nexus is closed.
+fn changed_while_closed() -> Fixture {
+    let names: Vec<String> = (0..20).map(|i| format!("folder {i}/a.txt")).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let mut fixture = Fixture::started(&names);
+    fixture.stop();
+    fixture.write("folder 1/new.txt", "x");
+    fixture.write("folder 2/inside/deep/deeper.txt", "x");
+    fs::rename(fixture.path("folder 3"), fixture.path("folder 4/moved")).unwrap();
+    fs::remove_file(fixture.path("folder 5/a.txt")).unwrap();
+    fs::remove_dir_all(fixture.path("folder 6")).unwrap();
+    fixture.write("folder 7/a.txt", &"x".repeat(5000));
+    fixture.write("top.txt", "x");
+    fixture
+}
+
+fn expect_changes(fixture: &Fixture) {
+    fixture.expect("new", &["folder 1/new.txt"]);
+    fixture.expect("deeper", &["folder 2/inside/deep/deeper.txt"]);
+    fixture.expect("moved", &["folder 4/moved"]);
+    fixture.expect("larger than 4 kb", &["folder 7/a.txt"]);
+    fixture.expect("top", &["top.txt"]);
+    // Twenty, without the two that were deleted.
+    fixture.eventually("the rest is right", || {
+        fixture.search("a.txt").total == 18 && fixture.search("\"folder\"").total == 18
+    });
+}
+
+fn has_journal(fixture: &Fixture) -> bool {
+    let journal = nexus_platform_win::Journal::open(&fixture.files());
+    let found = journal.is_ok_and(|journal| journal.position().is_ok());
+    if !found {
+        eprintln!("skipped: this volume has no change journal");
+    }
+    found
+}
+
+#[test]
+fn a_restart_reads_only_the_folders_that_changed() {
+    let mut fixture = changed_while_closed();
+    if !has_journal(&fixture) {
+        return;
+    }
+    fixture.start();
+    expect_changes(&fixture);
+    fixture.wait_until_ready();
+    let read = fixture.index().folders_read();
+    assert!(read < 15, "read {read} folders");
+    // Asking for a check reads everything all the same.
+    fixture.index().change(Change::Rescan).unwrap();
+    fixture.eventually("everything is read", || {
+        fixture.index().folders_read() >= read + 20
+    });
+    fixture.wait_until_ready();
+    expect_changes(&fixture);
+}
+
+#[test]
+fn a_gap_in_the_journal_leads_to_a_complete_check() {
+    for damage in [
+        "UPDATE roots SET journal = journal + 1",
+        "UPDATE roots SET next_usn = -1",
+        "UPDATE roots SET folder_id = folder_id + 1",
+        "UPDATE roots SET volume = NULL",
+        "UPDATE roots SET checked = 0",
+    ] {
+        let mut fixture = changed_while_closed();
+        let saved = fixture.dir.path().join("data").join("index.db");
+        let saved = rusqlite::Connection::open(saved).unwrap();
+        assert_eq!(saved.execute(damage, []).unwrap(), 1);
+        drop(saved);
+        fixture.start();
+        expect_changes(&fixture);
+        fixture.eventually(damage, || fixture.index().folders_read() >= 20);
+    }
+}
+
+#[test]
+fn folders_that_cannot_be_read_are_remembered_and_noticed_when_they_can() {
+    let mut fixture = Fixture::started(&["open/a.txt", "closed/secret.txt"]);
+    let closed = fixture.path("closed").display().to_string();
+    run("icacls", &[&closed, "/deny", "*S-1-1-0:(RD)"]);
+    fixture.index().change(Change::Rescan).unwrap();
+    fixture.eventually("one folder is unreadable", || {
+        fixture.state() == Some(RootState::Partial)
+    });
+    fixture.stop();
+    fixture.start();
+    fixture.eventually("it is still unreadable", || {
+        fixture.state() == Some(RootState::Partial)
+    });
+    fixture.stop();
+    run("icacls", &[&closed, "/remove:d", "*S-1-1-0"]);
+    fixture.start();
+    fixture.expect("secret", &["closed/secret.txt"]);
+    fixture.wait_until_ready();
+}

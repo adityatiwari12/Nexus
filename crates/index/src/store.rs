@@ -9,13 +9,13 @@ use std::{
     path::Path,
 };
 
-use nexus_platform_win::DirectoryItem;
-use rusqlite::{Connection, params, types::ValueRef};
+use nexus_platform_win::{DirectoryItem, JournalPosition};
+use rusqlite::{Connection, Transaction, params, types::ValueRef};
 
 use crate::tree::{Row, Tree};
 
 const FILE: &str = "index.db";
-const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_VERSION: i64 = 2;
 const SCHEMA: &str = "
 -- One row per file or folder. Roots have no parent, and a full path as name.
 -- Names are text, or UTF-16 bytes if they are not valid Unicode.
@@ -30,9 +30,45 @@ CREATE TABLE items (
     modified INTEGER NOT NULL,
     created INTEGER NOT NULL
 );
--- Roots that have been read completely at least once.
-CREATE TABLE complete (slot INTEGER PRIMARY KEY);
 ";
+const SCHEMA_ROOTS: &str = "
+-- Roots that have been read completely at least once.
+CREATE TABLE roots (
+    slot INTEGER PRIMARY KEY,
+    -- Seconds since 1970 when everything was last compared with the disk.
+    checked INTEGER NOT NULL,
+    -- Up to where the change journal is reflected here, if there is one.
+    volume INTEGER,
+    folder_id INTEGER,
+    journal INTEGER,
+    next_usn INTEGER
+);
+-- Folders that Windows does not let the user read.
+CREATE TABLE unreadable (slot INTEGER PRIMARY KEY, root INTEGER NOT NULL);
+";
+/// Version 1 knew no journal. Its roots are checked completely once more.
+const UPGRADE_FROM_1: &str = "
+INSERT INTO roots (slot, checked) SELECT slot, 0 FROM complete;
+DROP TABLE complete;
+";
+
+/// Up to where a root reflects the change journal of its volume.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Checkpoint {
+    /// Tells whether the path still leads to the same folder.
+    pub volume: u64,
+    pub folder_id: u64,
+    pub position: JournalPosition,
+}
+
+/// What is known about a root that was read completely.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SavedRoot {
+    pub slot: u32,
+    pub checked: i64,
+    pub checkpoint: Option<Checkpoint>,
+    pub unreadable: Vec<u32>,
+}
 
 type Result<T> = rusqlite::Result<T>;
 
@@ -104,19 +140,23 @@ impl Store {
         db.pragma_update(None, "trusted_schema", false)?;
         match db.pragma_query_value(None, "user_version", |row| row.get(0))? {
             SCHEMA_VERSION => {}
-            0 => {
-                let transaction = db.transaction()?;
-                transaction.execute_batch(SCHEMA)?;
-                transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
-                transaction.commit()?;
-            }
+            0 => Self::migrate(db.transaction()?, &[SCHEMA, SCHEMA_ROOTS])?,
+            1 => Self::migrate(db.transaction()?, &[SCHEMA_ROOTS, UPGRADE_FROM_1])?,
             _ => return Err(rusqlite::Error::InvalidQuery),
         }
         Ok(db)
     }
 
+    fn migrate(transaction: Transaction, steps: &[&str]) -> Result<()> {
+        for step in steps {
+            transaction.execute_batch(step)?;
+        }
+        transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+        transaction.commit()
+    }
+
     /// Loads the tree and the roots that were read completely.
-    pub fn load(&mut self) -> Result<(Tree, Vec<u32>)> {
+    pub fn load(&mut self) -> Result<(Tree, Vec<SavedRoot>)> {
         let mut failure = None;
         let (tree, dropped) = {
             let mut statement = self.db.prepare(
@@ -144,11 +184,40 @@ impl Store {
             return Err(error);
         }
         self.save(&tree, &dropped)?;
-        let mut statement = self.db.prepare("SELECT slot FROM complete")?;
-        let complete = statement
-            .query_map([], |row| row.get(0))?
-            .collect::<Result<_>>()?;
-        Ok((tree, complete))
+        Ok((tree, self.load_roots()?))
+    }
+
+    fn load_roots(&self) -> Result<Vec<SavedRoot>> {
+        let mut unreadable = self
+            .db
+            .prepare("SELECT slot FROM unreadable WHERE root = ?1")?;
+        let mut statement = self
+            .db
+            .prepare("SELECT slot, checked, volume, folder_id, journal, next_usn FROM roots")?;
+        let rows = statement.query_map([], |row| {
+            let number = |column| row.get::<_, Option<i64>>(column);
+            let checkpoint = match (number(2)?, number(3)?, number(4)?, number(5)?) {
+                (Some(volume), Some(folder_id), Some(journal), Some(next)) => Some(Checkpoint {
+                    volume: volume.cast_unsigned(),
+                    folder_id: folder_id.cast_unsigned(),
+                    position: JournalPosition {
+                        journal: journal.cast_unsigned(),
+                        next,
+                    },
+                }),
+                _ => None,
+            };
+            let slot = row.get(0)?;
+            Ok(SavedRoot {
+                slot,
+                checked: row.get(1)?,
+                checkpoint,
+                unreadable: unreadable
+                    .query_map([slot], |row| row.get(0))?
+                    .collect::<Result<_>>()?,
+            })
+        })?;
+        rows.collect()
     }
 
     /// Makes the saved rows of these slots match the tree.
@@ -182,13 +251,37 @@ impl Store {
         transaction.commit()
     }
 
-    pub fn set_complete(&mut self, root: u32, complete: bool) -> Result<()> {
-        let sql = if complete {
-            "INSERT OR IGNORE INTO complete VALUES (?1)"
-        } else {
-            "DELETE FROM complete WHERE slot = ?1"
-        };
-        self.db.execute(sql, [root]).map(drop)
+    /// To be called after the rows it vouches for were saved.
+    pub fn save_root(&mut self, root: &SavedRoot) -> Result<()> {
+        let transaction = self.db.transaction()?;
+        let checkpoint = root.checkpoint;
+        transaction.execute(
+            "INSERT OR REPLACE INTO roots VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                root.slot,
+                root.checked,
+                checkpoint.map(|c| c.volume.cast_signed()),
+                checkpoint.map(|c| c.folder_id.cast_signed()),
+                checkpoint.map(|c| c.position.journal.cast_signed()),
+                checkpoint.map(|c| c.position.next),
+            ],
+        )?;
+        transaction.execute("DELETE FROM unreadable WHERE root = ?1", [root.slot])?;
+        for slot in &root.unreadable {
+            transaction.execute(
+                "INSERT OR REPLACE INTO unreadable VALUES (?1, ?2)",
+                [slot, &root.slot],
+            )?;
+        }
+        transaction.commit()
+    }
+
+    pub fn forget_root(&mut self, root: u32) -> Result<()> {
+        self.db
+            .execute("DELETE FROM roots WHERE slot = ?1", [root])?;
+        self.db
+            .execute("DELETE FROM unreadable WHERE root = ?1", [root])
+            .map(drop)
     }
 
     /// Returns the space of removed rows to the disk, so that names from
@@ -238,17 +331,59 @@ mod tests {
         let (mut tree, root) = sample();
         let mut store = Store::open(dir.path()).unwrap();
         store.save(&tree, &[0, 1, 2]).unwrap();
-        store.set_complete(root, true).unwrap();
+        let saved = SavedRoot {
+            slot: root,
+            checked: 12,
+            checkpoint: Some(Checkpoint {
+                volume: u64::MAX,
+                folder_id: 3,
+                position: JournalPosition {
+                    journal: u64::MAX - 1,
+                    next: 5,
+                },
+            }),
+            unreadable: vec![2],
+        };
+        store.save_root(&saved).unwrap();
         tree.remove(1);
         store.save(&tree, &[1]).unwrap();
         drop(store);
 
         let mut store = Store::open(dir.path()).unwrap();
-        let (loaded, complete) = store.load().unwrap();
-        assert_eq!(complete, [root]);
+        let (loaded, roots) = store.load().unwrap();
+        assert_eq!(roots, [saved]);
         assert_eq!(loaded.path(2), tree.path(2));
         assert_eq!(loaded.row(2).unwrap().item, tree.row(2).unwrap().item);
         assert!(loaded.row(1).is_none());
+        store.forget_root(root).unwrap();
+        assert!(store.load().unwrap().1.is_empty());
+    }
+
+    #[test]
+    fn an_index_of_the_first_version_is_kept_and_checked_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let (tree, root) = sample();
+        let mut store = Store::open(dir.path()).unwrap();
+        store.save(&tree, &[0, 1, 2]).unwrap();
+        store
+            .db
+            .execute_batch(
+                "DROP TABLE roots; DROP TABLE unreadable;
+                 CREATE TABLE complete (slot INTEGER PRIMARY KEY);
+                 INSERT INTO complete VALUES (0);
+                 PRAGMA user_version = 1;",
+            )
+            .unwrap();
+        drop(store);
+        let (loaded, roots) = Store::open(dir.path()).unwrap().load().unwrap();
+        assert_eq!(loaded.path(2), tree.path(2));
+        let expected = SavedRoot {
+            slot: root,
+            checked: 0,
+            checkpoint: None,
+            unreadable: Vec::new(),
+        };
+        assert_eq!(roots, [expected]);
     }
 
     #[test]

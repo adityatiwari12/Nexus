@@ -123,6 +123,8 @@ Use shell association / verified Shell APIs to open files, honor Windows clipboa
 
 ## 6. Metadata indexing
 
+Implemented without a privileged provider: see [ADR 5](docs/adr/0005-change-journal.md).
+
 ### Baseline non-elevated provider
 
 - On first launch choose roots: Desktop, Documents, Downloads, Pictures and optionally other approved drives/folders. Show coverage, exclusions, paused state and content settings separately.

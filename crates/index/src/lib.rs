@@ -15,6 +15,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex, MutexGuard, PoisonError, RwLock,
+        atomic::{AtomicU64, Ordering},
         mpsc::{self, Sender},
     },
     thread::{self, JoinHandle},
@@ -40,6 +41,7 @@ struct Shared {
     tree: RwLock<Tree>,
     status: Mutex<IndexStatus>,
     listener: Mutex<Option<Listener>>,
+    folders_read: AtomicU64,
 }
 
 /// A panic while holding a lock cannot leave this state unusable.
@@ -113,6 +115,11 @@ impl Index {
 
     pub fn status(&self) -> IndexStatus {
         lock(&self.shared.status).clone()
+    }
+
+    /// How many folders were read from the disk since this was opened.
+    pub fn folders_read(&self) -> u64 {
+        self.shared.folders_read.load(Ordering::Relaxed)
     }
 
     /// Calls `listener` with every new status, starting now. Replaces the

@@ -1,19 +1,20 @@
 use std::{
-    collections::{HashSet, VecDeque},
+    collections::{HashMap, HashSet, VecDeque},
     ffi::OsStr,
     io,
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex, PoisonError, RwLockReadGuard, RwLockWriteGuard,
+        atomic::Ordering,
         mpsc::{self, Receiver, RecvTimeoutError, Sender},
     },
     thread,
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime},
 };
 
 use nexus_filesystem::{is_hidden, is_same_or_inside};
 use nexus_platform_win::{
-    DirectoryItem, WatchEvent, Watcher, lower_thread_priority, read_directory,
+    DirectoryItem, Journal, WatchEvent, Watcher, lower_thread_priority, read_directory,
 };
 use nexus_shared_types::{ErrorCode, IndexRoot, NexusError, RootState, VolumeKind};
 
@@ -21,7 +22,7 @@ use crate::{
     Change, Shared,
     locations::Locations,
     lock,
-    store::Store,
+    store::{Checkpoint, SavedRoot, Store},
     tree::{Applied, Tree},
 };
 
@@ -37,7 +38,13 @@ const SAVE_INTERVAL: Duration = Duration::from_secs(1);
 const SAVE_ROWS: usize = 50_000;
 const STATUS_INTERVAL: Duration = Duration::from_millis(250);
 const OFFLINE_CHECK: Duration = Duration::from_secs(5);
-/// How often everything is compared with the disk.
+/// How often the change journal is read, where there is one. This finds what a
+/// watcher missed, and keeps the next start short.
+const CHECK_JOURNAL: Duration = Duration::from_secs(10 * 60);
+/// Even with a journal everything is compared with the disk this often, in
+/// seconds.
+const FULL_CHECK: i64 = 7 * 24 * 3600;
+/// How often everything is compared with the disk without a journal.
 const CHECK_WATCHED: Duration = Duration::from_secs(6 * 3600);
 const CHECK_UNWATCHED: Duration = Duration::from_secs(30 * 60);
 /// A full check never follows another sooner than this.
@@ -78,8 +85,11 @@ struct Pending {
 struct Scan {
     number: u64,
     outstanding: usize,
-    unreadable: u32,
     started: Instant,
+    /// Reads every folder, not only those the journal names.
+    full: bool,
+    /// What the root reflects once this is done.
+    checkpoint: Option<Checkpoint>,
 }
 
 struct Root {
@@ -89,7 +99,13 @@ struct Root {
     scan: Option<Scan>,
     /// Has been read completely at least once.
     complete: bool,
-    unreadable: u32,
+    /// Generations of the folders that cannot be read, by slot.
+    unreadable: HashMap<u32, u32>,
+    checkpoint: Option<Checkpoint>,
+    /// When everything was last compared, in seconds since 1970.
+    checked: i64,
+    /// The next check must not rely on the journal.
+    full: bool,
     offline: bool,
     items: i64,
     next_check: Instant,
@@ -167,6 +183,12 @@ fn volume_kind(path: &Path) -> Option<VolumeKind> {
         .iter()
         .find(|volume| is_same_or_inside(path, Path::new(&volume.path)));
     found.map(|volume| volume.kind)
+}
+
+fn unix_time() -> i64 {
+    SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |time| time.as_secs().cast_signed())
 }
 
 fn display_name(path: &Path) -> String {
@@ -312,7 +334,7 @@ impl Worker {
         self.locations = Locations::load(&self.data);
         self.store = Store::open(&self.data);
         let loaded = self.store.as_mut().map(Store::load);
-        let (tree, complete) = match loaded {
+        let (tree, saved) = match loaded {
             Some(Ok(loaded)) => loaded,
             Some(Err(_)) => {
                 self.store = None;
@@ -322,12 +344,13 @@ impl Worker {
             None => Default::default(),
         };
         *write(&self.shared) = tree;
-        self.match_roots(&complete);
+        self.match_roots(&saved);
         lock(&self.shared.status).loaded = true;
         self.altered = true;
     }
 
-    fn save(&mut self) {
+    /// Returns whether the saved index is now up to date.
+    fn save(&mut self) -> bool {
         self.save_at = None;
         if let Some(store) = &mut self.store {
             let mut slots: Vec<u32> = self.unsaved.iter().copied().collect();
@@ -336,10 +359,11 @@ impl Worker {
                 // The disk may be full. Search goes on, and the next start
                 // compares everything with the disk anyway.
                 self.save_at = Some(Instant::now() + MAX_REST);
-                return;
+                return false;
             }
         }
         self.unsaved.clear();
+        true
     }
 
     fn mark_unsaved(&mut self, slots: Vec<u32>) {
@@ -382,7 +406,16 @@ impl Worker {
         }
     }
 
+    fn unreadable(&self, root: &Root) -> Vec<u32> {
+        let tree = read(&self.shared);
+        let live = root.unreadable.iter();
+        live.filter(|&(&slot, &generation)| tree.live(slot, generation))
+            .map(|(&slot, _)| slot)
+            .collect()
+    }
+
     fn describe(&self, root: &Root) -> IndexRoot {
+        let unreadable = self.unreadable(root).len();
         let state = if root.offline {
             RootState::Offline
         } else if self.locations.paused {
@@ -391,7 +424,7 @@ impl Worker {
             RootState::Scanning
         } else if root.scan.is_some() {
             RootState::Checking
-        } else if root.unreadable > 0 {
+        } else if unreadable > 0 {
             RootState::Partial
         } else {
             RootState::Ready
@@ -401,7 +434,7 @@ impl Worker {
             name: display_name(&root.path),
             state,
             items: u32::try_from(root.items.max(0)).unwrap_or(u32::MAX),
-            unreadable: root.unreadable,
+            unreadable: u32::try_from(unreadable).unwrap_or(u32::MAX),
             watched: root.watcher.is_some(),
         }
     }
@@ -430,6 +463,7 @@ impl Worker {
                 let now = Instant::now();
                 for root in &mut self.roots {
                     root.next_check = now;
+                    root.full = true;
                 }
                 return Ok(());
             }
@@ -468,7 +502,7 @@ impl Worker {
     }
 
     /// Makes the roots match the locations the user chose.
-    fn match_roots(&mut self, complete: &[u32]) {
+    fn match_roots(&mut self, saved: &[SavedRoot]) {
         let known = read(&self.shared).roots();
         let mut wanted = self.locations.included.clone();
         for slot in known {
@@ -477,33 +511,44 @@ impl Worker {
                 let path = wanted.remove(index);
                 if self.roots.iter().all(|root| root.slot != slot) {
                     let items = read(&self.shared).count_below(slot);
-                    self.add_root(path, slot, items as i64, complete.contains(&slot));
+                    let saved = saved.iter().find(|root| root.slot == slot);
+                    self.add_root(path, slot, items as i64, saved);
                 }
                 continue;
             }
             self.roots.retain(|root| root.slot != slot);
             let removed = write(&self.shared).remove(slot);
             if let Some(store) = &mut self.store {
-                let _ = store.set_complete(slot, false);
+                let _ = store.forget_root(slot);
             }
             self.mark_unsaved(removed);
         }
         for path in wanted {
             let slot = write(&self.shared).insert_root(path.as_os_str());
             self.mark_unsaved(vec![slot]);
-            self.add_root(path, slot, 0, false);
+            self.add_root(path, slot, 0, None);
         }
         self.note_offline();
     }
 
-    fn add_root(&mut self, path: PathBuf, slot: u32, items: i64, complete: bool) {
+    fn add_root(&mut self, path: PathBuf, slot: u32, items: i64, saved: Option<&SavedRoot>) {
+        let unreadable = {
+            let tree = read(&self.shared);
+            let slots = saved.into_iter().flat_map(|root| &root.unreadable);
+            slots
+                .filter_map(|&slot| Some((slot, tree.get(slot)?.generation)))
+                .collect()
+        };
         self.roots.push(Root {
             path,
             slot,
             watcher: None,
             scan: None,
-            complete,
-            unreadable: 0,
+            complete: saved.is_some(),
+            unreadable,
+            checkpoint: saved.and_then(|root| root.checkpoint),
+            checked: saved.map_or(0, |root| root.checked),
+            full: false,
             offline: false,
             items,
             next_check: Instant::now(),
@@ -644,18 +689,47 @@ impl Worker {
             .map(|watcher| (number, watcher));
         }
         self.numbers += 1;
+        let (slot, number) = (root.slot, Some(self.numbers));
+        // Also before reading, for the same reason.
+        let started = Instant::now();
+        let journal = Journal::open(&root.path).ok();
+        let forced = std::mem::take(&mut root.full);
+        let due = !(0..FULL_CHECK).contains(&(unix_time() - root.checked));
+        let changes = match (&journal, root.checkpoint) {
+            (Some(journal), Some(since)) if root.complete && !forced && !due => {
+                changes_since(journal, since)
+            }
+            _ => None,
+        };
+        let (changed, checkpoint) = match changes {
+            Some((folders, checkpoint)) => (Some(folders), Some(checkpoint)),
+            None => (None, journal.as_ref().and_then(checkpoint_now)),
+        };
         root.scan = Some(Scan {
             number: self.numbers,
-            outstanding: 0,
-            unreadable: 0,
-            started: Instant::now(),
+            // Released below, when everything to read is counted.
+            outstanding: 1,
+            started,
+            full: changed.is_none(),
+            checkpoint,
         });
-        let slot = root.slot;
-        self.want_check(slot, slot, Some(self.numbers));
+        match changed {
+            None => self.want_check(slot, slot, number, true),
+            Some(ids) => {
+                let mut folders = read(&self.shared).folders_with(slot, &ids);
+                if checkpoint.is_some_and(|c| ids.contains(&c.folder_id)) {
+                    folders.push(slot);
+                }
+                for folder in folders {
+                    self.want_check(folder, slot, number, false);
+                }
+            }
+        }
+        self.finish(slot, number);
         self.want_status();
     }
 
-    fn want_check(&mut self, slot: u32, root: u32, scan: Option<u64>) {
+    fn want_check(&mut self, slot: u32, root: u32, scan: Option<u64>, deep: bool) {
         let Some(generation) = read(&self.shared).get(slot).map(|r| r.generation) else {
             return;
         };
@@ -666,7 +740,7 @@ impl Worker {
             slot,
             generation,
             root,
-            deep: true,
+            deep,
             scan,
         });
     }
@@ -771,7 +845,7 @@ impl Worker {
                     .then(|| tree.path(next.slot))
             };
             let Some(path) = path else {
-                self.finish(next.root, next.scan, false);
+                self.finish(next.root, next.scan);
                 continue;
             };
             self.in_flight.insert(next.slot);
@@ -793,9 +867,10 @@ impl Worker {
         }
         self.in_flight.remove(&job.slot);
         if !read(&self.shared).live(job.slot, job.generation) {
-            self.finish(job.root, job.scan, false);
+            self.finish(job.root, job.scan);
             return;
         }
+        self.shared.folders_read.fetch_add(1, Ordering::Relaxed);
         let (items, unreadable) = match result {
             Ok(items) => (self.visible(&job.path, items), false),
             Err(error) => {
@@ -814,9 +889,9 @@ impl Worker {
                         parent.into_iter().for_each(|slot| self.mark_dirty(slot));
                     } else {
                         // A folder above was renamed in the meantime.
-                        self.want_check(job.slot, job.root, job.scan);
+                        self.want_check(job.slot, job.root, job.scan, job.deep);
                     }
-                    self.finish(job.root, job.scan, false);
+                    self.finish(job.root, job.scan);
                     return;
                 }
                 // What Windows does not show the user is not kept either.
@@ -830,6 +905,15 @@ impl Worker {
     fn absorb(&mut self, job: &Job, applied: Applied, unreadable: bool) {
         if let Some(root) = self.roots.iter_mut().find(|r| r.slot == job.root) {
             root.items += applied.difference;
+            let before = root.unreadable.len();
+            if unreadable || applied.truncated {
+                root.unreadable.insert(job.slot, job.generation);
+            } else {
+                root.unreadable.remove(&job.slot);
+            }
+            if root.unreadable.len() != before {
+                self.want_status();
+            }
         }
         self.mark_unsaved(applied.changed);
         // Folders that were moved here are read again as well: changes just
@@ -840,9 +924,9 @@ impl Worker {
             applied.new_folders
         };
         for slot in next {
-            self.want_check(slot, job.root, job.scan);
+            self.want_check(slot, job.root, job.scan, true);
         }
-        self.finish(job.root, job.scan, unreadable || applied.truncated);
+        self.finish(job.root, job.scan);
     }
 
     /// Leaves out hidden items, and folders that are not to be searched.
@@ -865,7 +949,7 @@ impl Worker {
     }
 
     /// One counted folder is done; the last one completes the check.
-    fn finish(&mut self, slot: u32, number: Option<u64>, unreadable: bool) {
+    fn finish(&mut self, slot: u32, number: Option<u64>) {
         let Some(root) = self.roots.iter_mut().find(|r| r.slot == slot) else {
             return;
         };
@@ -873,11 +957,12 @@ impl Worker {
             return;
         };
         scan.outstanding -= 1;
-        scan.unreadable += u32::from(unreadable);
         if scan.outstanding > 0 {
             return;
         }
-        let interval = if root.watcher.is_some() {
+        let interval = if scan.checkpoint.is_some() {
+            CHECK_JOURNAL
+        } else if root.watcher.is_some() {
             CHECK_WATCHED
         } else {
             CHECK_UNWATCHED
@@ -890,17 +975,52 @@ impl Worker {
         } else {
             now + interval
         };
-        root.unreadable = scan.unreadable;
-        root.scan = None;
-        let first = !std::mem::replace(&mut root.complete, true);
-        if first {
-            self.save();
-            if let Some(store) = &mut self.store {
-                let _ = store.set_complete(slot, true);
-            }
+        if scan.full {
+            root.checked = unix_time();
         }
+        root.checkpoint = scan.checkpoint;
+        root.scan = None;
+        root.complete = true;
+        self.save_root(slot);
         self.publish();
     }
+
+    /// Saves up to where the root reflects the disk, after the items that
+    /// this vouches for. If that fails, the next start goes further back.
+    fn save_root(&mut self, slot: u32) {
+        if self.store.is_none() || !self.save() {
+            return;
+        }
+        let Some(root) = self.roots.iter().find(|r| r.slot == slot) else {
+            return;
+        };
+        let saved = SavedRoot {
+            slot,
+            checked: root.checked,
+            checkpoint: root.checkpoint,
+            unreadable: self.unreadable(root),
+        };
+        if let Some(store) = &mut self.store {
+            let _ = store.save_root(&saved);
+        }
+    }
+}
+
+fn checkpoint_now(journal: &Journal) -> Option<Checkpoint> {
+    journal.position().ok().map(|position| Checkpoint {
+        volume: journal.serial,
+        folder_id: journal.folder_id,
+        position,
+    })
+}
+
+/// Nothing if the journal cannot tell everything that changed since then.
+fn changes_since(journal: &Journal, since: Checkpoint) -> Option<(HashSet<u64>, Checkpoint)> {
+    if (journal.serial, journal.folder_id) != (since.volume, since.folder_id) {
+        return None;
+    }
+    let (folders, position) = journal.changed_folders(since.position).ok()?;
+    Some((folders, Checkpoint { position, ..since }))
 }
 
 fn is_gone(code: ErrorCode) -> bool {

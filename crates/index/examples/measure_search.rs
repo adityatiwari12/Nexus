@@ -1,10 +1,13 @@
 //! Measures loading and searching a synthetic index. No user files are read.
 //!
-//! `cargo run --release -p nexus-index --example measure_search [items]`
+//! `cargo run --release -p nexus-index --example measure_search [items] [folder]`
+//!
+//! With a folder, only creates the index there, to try it in the application.
 
 use std::{
     error::Error,
     fs,
+    path::PathBuf,
     process::Command,
     thread,
     time::{Duration, Instant},
@@ -86,10 +89,12 @@ fn main() -> Result<(), Box<dyn Error>> {
     let items: u64 = std::env::args()
         .nth(1)
         .map_or(Ok(1_000_000), |n| n.parse())?;
-    let data = tempfile::tempdir()?;
+    let temporary = tempfile::tempdir()?;
+    let kept = std::env::args_os().nth(2).map(PathBuf::from);
+    let data = kept.as_deref().unwrap_or(temporary.path());
     let open = || {
         Index::open(Options {
-            data: data.path().to_owned(),
+            data: data.to_owned(),
             skipped: Vec::new(),
             places: Vec::new(),
         })
@@ -98,7 +103,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     drop(open()?);
 
     let mut random = Random(42);
-    let mut db = Connection::open(data.path().join("index.db"))?;
+    let mut db = Connection::open(data.join("index.db"))?;
     let transaction = db.transaction()?;
     {
         let mut insert =
@@ -137,12 +142,12 @@ fn main() -> Result<(), Box<dyn Error>> {
                 time
             ])?;
         }
-        transaction.execute("INSERT INTO complete VALUES (0)", [])?;
+        transaction.execute("INSERT INTO roots (slot, checked) VALUES (0, 0)", [])?;
     }
     transaction.commit()?;
     db.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)")?;
     drop(db);
-    let bytes = fs::metadata(data.path().join("index.db"))?.len();
+    let bytes = fs::metadata(data.join("index.db"))?.len();
     println!(
         "{items} items, {:.0} bytes each on disk",
         bytes as f64 / items as f64
@@ -150,9 +155,12 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     // Paused, so that the imaginary drive is not looked for.
     fs::write(
-        data.path().join("search-locations.json"),
+        data.join("search-locations.json"),
         r#"{"included": ["Q:\\"], "paused": true}"#,
     )?;
+    if kept.is_some() {
+        return Ok(());
+    }
     let started = Instant::now();
     let index = open()?;
     while !index.status().loaded {

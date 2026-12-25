@@ -1,5 +1,5 @@
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     ffi::{OsStr, OsString},
     path::PathBuf,
 };
@@ -170,6 +170,16 @@ impl Tree {
                 current
             })
         })
+    }
+
+    /// Known folders of a root that have one of these file identifiers.
+    pub fn folders_with(&self, root: u32, ids: &HashSet<u64>) -> Vec<u32> {
+        (0..)
+            .zip(&self.records)
+            .filter(|(_, r)| r.is_live() && r.has_contents() && ids.contains(&r.file_id))
+            .map(|(slot, _)| slot)
+            .filter(|&slot| slot != root && self.root_of(slot) == root)
+            .collect()
     }
 
     /// Follows names below a folder, ignoring case as Windows does.

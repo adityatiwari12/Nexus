@@ -20,6 +20,7 @@
 
 ### Changed
 
+- Starting is faster with many searchable files: on NTFS drives only folders that changed are read again
 - Refreshing keeps your place and selection
 - Redesigned the interface: one title bar with tabs, a single toolbar, layered neutral surfaces, colored file icons and a new logo
 - The window now opens at a size that fits laptop screens at 125% scaling
