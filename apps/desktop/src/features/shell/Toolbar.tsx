@@ -119,6 +119,7 @@ function Breadcrumbs({ edit }: { edit: () => void }) {
                 <button
                   type="button"
                   title={segment.path}
+                  data-drop={segment.path}
                   aria-current={last ? "location" : undefined}
                   onClick={() => void navigate(segment.path)}
                   className={`h-7 max-w-60 shrink-0 truncate rounded-control px-1.5 hover:bg-hover ${

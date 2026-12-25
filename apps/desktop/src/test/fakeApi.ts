@@ -11,6 +11,8 @@ import type {
   DownloadsChange,
   DownloadsRequest,
   DownloadsStatus,
+  DragEvent,
+  DropRequest,
   Entry,
   EntryIdsRequest,
   EntryPosition,
@@ -32,6 +34,7 @@ import type {
   RulePreview,
   SearchPage,
   SearchRequest,
+  Selection,
   ShellRequest,
   TransferRequest,
   WatchRequest,
@@ -350,6 +353,26 @@ export class FakeApi implements NexusApi {
   /** The listing each pane shows, and how to report a change in it. */
   watched = new Map<number, { listingId: number | null; notify: () => void }>();
   shellRequests: ShellRequest[] = [];
+  dragged: Selection[] = [];
+  dragTargets: (string | null)[] = [];
+  emitDrag: (event: DragEvent) => void = () => undefined;
+
+  dragEntries(selection: Selection): Promise<void> {
+    this.dragged.push(selection);
+    return Promise.resolve();
+  }
+
+  watchDrags(onEvent: (event: DragEvent) => void): Promise<void> {
+    this.emitDrag = onEvent;
+    return Promise.resolve();
+  }
+
+  dragTarget(folder: string | null): Promise<void> {
+    this.dragTargets.push(folder);
+    return Promise.resolve();
+  }
+
+  dropFiles = (request: DropRequest) => this.change({ drop: request }, this.nextOperation++);
 
   watchFolder({ pane, listingId }: WatchRequest, notify: () => void): Promise<void> {
     this.watched.set(pane, { listingId, notify });

@@ -176,7 +176,7 @@ fn encode(paths: &[PathBuf]) -> Vec<u8> {
 }
 
 /// Reads a `DROPFILES` block from any program, so nothing in it is trusted.
-fn decode(bytes: &[u8]) -> Vec<PathBuf> {
+pub(crate) fn decode(bytes: &[u8]) -> Vec<PathBuf> {
     let read = |at: usize| Some(u32::from_le_bytes(*bytes.get(at..)?.first_chunk()?));
     let (Some(offset), Some(wide)) = (read(0), read(16)) else {
         return Vec::new();

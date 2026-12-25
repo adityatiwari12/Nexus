@@ -5,6 +5,7 @@
 
 mod clipboard;
 mod directory;
+mod drag;
 mod files;
 mod journal;
 mod known_folders;
@@ -19,6 +20,7 @@ mod window_menu;
 
 pub use clipboard::{FileClipboard, clear_files, clipboard_files, copy_files};
 pub use directory::{DirectoryItem, read_directory};
+pub use drag::{DragPoint, DropEffect, DropHandler, accept_drops, drag_files};
 pub use files::{FileIdentity, copy_file, file_key, identity, rename, set_attributes, verbatim};
 pub use journal::{Journal, JournalPosition};
 pub use known_folders::known_folders;

@@ -22,12 +22,14 @@ interface ItemProps {
   collapsed: boolean;
   onClick: () => void;
   unavailable?: string | undefined;
+  /** The folder that takes files dropped here. */
+  drop?: string;
   /** How much needs attention, and what it is. */
   waiting?: { count: number; label: string } | undefined;
 }
 
 function Item(props: ItemProps) {
-  const { icon: Icon, label, active, collapsed, onClick, unavailable, waiting } = props;
+  const { icon: Icon, label, active, collapsed, onClick, unavailable, waiting, drop } = props;
   return (
     <button
       type="button"
@@ -35,6 +37,7 @@ function Item(props: ItemProps) {
       aria-label={waiting ? `${label}, ${waiting.label}` : label}
       title={unavailable ?? waiting?.label ?? label}
       disabled={unavailable !== undefined}
+      data-drop={unavailable === undefined ? drop : undefined}
       onClick={onClick}
       className={`${ROW} disabled:opacity-45 ${
         active
@@ -185,6 +188,7 @@ export function Sidebar({ places, collapsed, showActivity }: Props) {
                   label={KNOWN_FOLDERS[kind].label}
                   active={currentPath === path}
                   collapsed={collapsed}
+                  drop={path}
                   onClick={() => void navigate(path)}
                 />
               ))}
@@ -198,6 +202,7 @@ export function Sidebar({ places, collapsed, showActivity }: Props) {
                   active={currentPath === volume.path}
                   collapsed={collapsed}
                   unavailable={volume.ready === false ? "This drive is not ready" : undefined}
+                  drop={volume.path}
                   onClick={() => void navigate(volume.path)}
                 />
               ))}

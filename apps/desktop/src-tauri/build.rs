@@ -37,6 +37,10 @@ const COMMANDS: &[&str] = &[
     "preview_rule",
     "watch_folder",
     "transfer_entries",
+    "drag_entries",
+    "watch_drags",
+    "drag_target",
+    "drop_files",
     "shell_action",
 ];
 

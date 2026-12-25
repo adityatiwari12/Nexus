@@ -18,10 +18,10 @@ use windows::{
         },
         UI::{
             Shell::{
-                Common::ITEMIDLIST, ILFindLastID, ILFree, OAIF_EXEC, OPENASINFO,
-                SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHCreateDataObject, SHELLEXECUTEINFOW,
-                SHMultiFileProperties, SHOpenFolderAndSelectItems, SHOpenWithDialog,
-                SHParseDisplayName, ShellExecuteExW,
+                BHID_DataObject, Common::ITEMIDLIST, ILFindLastID, ILFree, OAIF_EXEC, OPENASINFO,
+                SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHCreateShellItemArrayFromIDLists,
+                SHELLEXECUTEINFOW, SHMultiFileProperties, SHOpenFolderAndSelectItems,
+                SHOpenWithDialog, SHParseDisplayName, ShellExecuteExW,
             },
             WindowsAndMessaging::SW_SHOWNORMAL,
         },
@@ -111,9 +111,15 @@ pub(crate) fn data_object(paths: &[PathBuf]) -> Result<IDataObject, NexusError> 
         .map(|path| ShellItem::new(path))
         .collect::<Result<Vec<_>, _>>()?;
     let lists: Vec<*const ITEMIDLIST> = items.iter().map(|item| item.0.cast_const()).collect();
-    // SAFETY: the lists are valid during the call, which copies them. Without
-    // a folder they are absolute.
-    unsafe { SHCreateDataObject(None, Some(&lists), None) }.map_err(|_| failed())
+    // Unlike `SHCreateDataObject`, this also offers plain paths, which most
+    // programs need.
+    // SAFETY: the lists are valid and absolute; the call copies them.
+    unsafe {
+        let array = SHCreateShellItemArrayFromIDLists(&lists).map_err(|_| failed())?;
+        array
+            .BindToHandler(None, &BHID_DataObject)
+            .map_err(|_| failed())
+    }
 }
 
 /// Opens the properties window of Windows. Needs a thread that handles

@@ -96,6 +96,12 @@
   }
 }
 
+/* The folder that would take the dragged files. Wins over any focus outline. */
+[data-dropping] {
+  outline: 2px solid var(--accent-solid);
+  outline-offset: -2px;
+}
+
 /* Metadata: smaller, with figures that line up in columns. */
 @utility text-meta {
   font-family: var(--font-small);

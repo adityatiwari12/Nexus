@@ -2,6 +2,7 @@ import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { DownloadsView } from "./features/downloads/DownloadsView";
 import { Explorer } from "./features/explorer/Explorer";
 import { findSpot, focusField, focusFileList } from "./features/explorer/focus";
+import { useDrops } from "./features/explorer/useDrops";
 import { Home } from "./features/home/Home";
 import { ActivityDialog } from "./features/operations/ActivityDialog";
 import { OperationBar } from "./features/operations/OperationBar";
@@ -275,6 +276,7 @@ function Shell({ api, host }: { api: NexusApi; host: WindowApi }) {
   useTheme();
   useEngineState();
   useFileOperations();
+  useDrops();
   useShortcuts(host, editAddress, closeTab);
   // Switching sides with the keyboard takes the focus along.
   const lastTab = useRef(tabId);

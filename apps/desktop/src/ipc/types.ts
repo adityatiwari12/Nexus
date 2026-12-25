@@ -13,6 +13,8 @@ export type { DownloadRule } from "./bindings/DownloadRule";
 export type { DownloadsChange } from "./bindings/DownloadsChange";
 export type { DownloadsRequest } from "./bindings/DownloadsRequest";
 export type { DownloadsStatus } from "./bindings/DownloadsStatus";
+export type { DragEvent } from "./bindings/DragEvent";
+export type { DropRequest } from "./bindings/DropRequest";
 export type { Entry } from "./bindings/Entry";
 export type { EntryIdsRequest } from "./bindings/EntryIdsRequest";
 export type { EntryPosition } from "./bindings/EntryPosition";

@@ -284,3 +284,33 @@ pub struct WatchRequest {
     #[ts(type = "number")]
     pub sequence: u64,
 }
+
+/// Files that are dragged over the window, from Nexus or another program.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+#[ts(export)]
+pub enum DragEvent {
+    /// In pixels of the screen, from the corner of the window.
+    Over {
+        x: i32,
+        y: i32,
+    },
+    Leave,
+    Dropped {
+        x: i32,
+        y: i32,
+        /// Names the files in a [`DropRequest`].
+        drag: u32,
+    },
+}
+
+/// Puts the files that were dropped last into a folder.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[ts(export)]
+pub struct DropRequest {
+    pub drag: u32,
+    pub folder: String,
+    /// The user agreed to download cloud-only files.
+    pub allow_hydration: bool,
+}

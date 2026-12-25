@@ -2,12 +2,14 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod drops;
 mod live;
 mod preview;
 
 use std::{path::PathBuf, sync::Arc};
 
 use commands::Files;
+use drops::Drops;
 use live::LiveFolders;
 use nexus_content::Content;
 use nexus_downloads::{Downloads, Link, host};
@@ -61,6 +63,15 @@ fn main() {
         .manage(Arc::new(Browser::default()))
         .manage(Arc::new(LiveFolders::default()))
         .setup(move |app| {
+            let drops = Arc::new(Drops::default());
+            if let Some(window) = app.get_webview_window("main") {
+                let handler: Arc<dyn nexus_platform_win::DropHandler> = drops.clone();
+                let handle = window.hwnd()?.0 as isize;
+                if let Err(problem) = nexus_platform_win::accept_drops(handle, &handler) {
+                    drops.fail(problem);
+                }
+            }
+            app.manage(drops);
             let folder = app.path().app_local_data_dir()?;
             // Browsing still works without the journal; changing files does
             // not, and says why.
@@ -129,6 +140,10 @@ fn main() {
             commands::preview_rule,
             commands::watch_folder,
             commands::transfer_entries,
+            commands::drag_entries,
+            commands::watch_drags,
+            commands::drag_target,
+            commands::drop_files,
             commands::shell_action,
         ])
         .run(context)

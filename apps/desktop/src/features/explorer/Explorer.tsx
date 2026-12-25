@@ -84,7 +84,10 @@ function Content({ folder }: { folder: FolderState }) {
 export function Explorer({ folder }: { folder: FolderState }) {
   useLiveFolder();
   return (
-    <main className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <main
+      data-drop={folder.status === "ready" ? folder.info.path : undefined}
+      className="flex min-h-0 min-w-0 flex-1 flex-col"
+    >
       <Content folder={folder} />
     </main>
   );

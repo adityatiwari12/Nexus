@@ -11,19 +11,19 @@ use nexus_operations::{Operations, TransferMode};
 use nexus_platform_win::FileClipboard;
 use nexus_shared_types::{
     AssignRequest, ClipboardRequest, ClipboardState, ContentChange, ContentStatus, DeleteRequest,
-    DirectoryPage, DownloadRule, DownloadsChange, DownloadsRequest, DownloadsStatus,
-    EntryIdsRequest, EntryPosition, EntryRef, ErrorCode, ExcerptsRequest, IndexChange, IndexStatus,
-    ListRequest, LocateRequest, Location, NexusError, OpenRequest, Operation, OperationEvent,
-    PageRequest, PasteRequest, Places, Preview, PreviewRequest, RenameRequest, ResolveRequest,
-    RulePreview, SearchPage, SearchRequest, Selection, ShellAction, ShellRequest, TransferRequest,
-    WatchRequest,
+    DirectoryPage, DownloadRule, DownloadsChange, DownloadsRequest, DownloadsStatus, DragEvent,
+    DropRequest, EntryIdsRequest, EntryPosition, EntryRef, ErrorCode, ExcerptsRequest, IndexChange,
+    IndexStatus, ListRequest, LocateRequest, Location, NexusError, OpenRequest, Operation,
+    OperationEvent, PageRequest, PasteRequest, Places, Preview, PreviewRequest, RenameRequest,
+    ResolveRequest, RulePreview, SearchPage, SearchRequest, Selection, ShellAction, ShellRequest,
+    TransferRequest, WatchRequest,
 };
 use tauri::{
     State, WebviewWindow, async_runtime,
     ipc::{Channel, Response},
 };
 
-use crate::{live::LiveFolders, preview::Previews};
+use crate::{drops::Drops, live::LiveFolders, preview::Previews};
 
 type Engine<'a> = State<'a, Arc<Browser>>;
 /// File operations, or the reason they are unavailable.
@@ -648,4 +648,62 @@ pub async fn shell_action(
             blocking(move || answer.recv().map_err(|_| window_gone())?).await
         }
     }
+}
+
+/// Hands listed entries to Windows to be dragged, until the user lets go.
+#[tauri::command]
+pub async fn drag_entries(
+    window: WebviewWindow,
+    engine: Engine<'_>,
+    selection: Selection,
+) -> Result<(), NexusError> {
+    let handle = handle_of(&window)?;
+    let targets = engine.targets(&selection)?;
+    let paths: Vec<PathBuf> = targets.into_iter().map(|target| target.path).collect();
+    let (sender, answer) = std::sync::mpsc::channel();
+    window
+        .run_on_main_thread(move || {
+            let _ = sender.send(nexus_platform_win::drag_files(handle, &paths));
+        })
+        .map_err(|_| window_gone())?;
+    blocking(move || answer.recv().map_err(|_| window_gone())?).await
+}
+
+/// Reports files that are dragged over the window, without their names.
+#[tauri::command]
+pub async fn watch_drags(
+    drops: State<'_, Arc<Drops>>,
+    events: Channel<DragEvent>,
+) -> Result<(), NexusError> {
+    drops.listen(Box::new(move |event| {
+        // Fails only when the window is gone.
+        let _ = events.send(event);
+    }))
+}
+
+/// The folder under the pointer, so that Windows can show what would happen.
+#[tauri::command]
+pub async fn drag_target(
+    drops: State<'_, Arc<Drops>>,
+    folder: Option<String>,
+) -> Result<(), NexusError> {
+    let folder = folder.map(|text| nexus_filesystem::parse_user_path(&text));
+    drops.point_at(folder.transpose()?);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn drop_files(
+    drops: State<'_, Arc<Drops>>,
+    files: State<'_, Files>,
+    request: DropRequest,
+) -> Result<i64, NexusError> {
+    let drops = Arc::clone(&drops);
+    let operations = files.inner().clone()?;
+    blocking(move || {
+        let folder = nexus_filesystem::parse_user_path(&request.folder)?;
+        let (paths, mode) = drops.take(request.drag, &folder)?;
+        operations.transfer(mode, paths, folder, request.allow_hydration)
+    })
+    .await
 }

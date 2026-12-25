@@ -36,6 +36,8 @@ export interface OperationsState {
   paste: () => Promise<void>;
   /** Copies or moves the selection to the folder in the other pane. */
   sendToOtherPane: (move: boolean) => Promise<void>;
+  /** Puts the files of a drag into a folder. */
+  drop: (drag: number, folder: string) => Promise<void>;
   remove: (permanent: boolean) => Promise<void>;
   answerDeletion: (confirmed: boolean) => Promise<void>;
   createFolder: () => Promise<void>;
@@ -228,6 +230,10 @@ export function createOperationsStore(api: NexusApi, tabs: TabsStore): Operation
         await startTransfer((allowHydration) =>
           api.transferEntries({ selection, listingId, move, allowHydration }),
         );
+      },
+      drop: async (drag, folder) => {
+        currentFolder();
+        await startTransfer((allowHydration) => api.dropFiles({ drag, folder, allowHydration }));
       },
       remove: async (permanent) => {
         const selection = selected();

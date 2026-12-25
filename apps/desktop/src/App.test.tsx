@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
@@ -71,6 +71,52 @@ describe("App", () => {
     await user.click(within(left).getByRole("button", { name: "Close this side" }));
     expect(screen.queryByRole("region", { name: /side/ })).toBeNull();
     expect(screen.getByText("Work")).toBeTruthy();
+  });
+
+  it("drags the whole selection, and a plain click still selects one item", async () => {
+    const user = await openDownloads();
+    const four = await screen.findByText("file-4.txt");
+    const five = screen.getByText("file-5.txt");
+    await user.click(four);
+    await user.keyboard("{Control>}");
+    await user.click(five);
+    await user.keyboard("{/Control}");
+    const press = (x: number) => ({ clientX: x, clientY: 10, button: 0, buttons: 1 });
+    fireEvent.mouseDown(four, press(10));
+    fireEvent.mouseMove(four, press(12));
+    expect(api.dragged).toEqual([]);
+    fireEvent.mouseMove(four, press(20));
+    fireEvent.mouseMove(four, press(30));
+    const { listingId } = api.watched.get(0) ?? {};
+    expect(api.dragged).toEqual([{ listingId, entryIds: [4, 5] }]);
+
+    await user.click(four);
+    expect(screen.getAllByRole("row", { selected: true })).toHaveLength(1);
+  });
+
+  it("puts dropped files into the folder under the pointer", async () => {
+    await openDownloads();
+    let under: Element = await screen.findByText("Work");
+    document.elementFromPoint = () => under;
+    api.emitDrag({ kind: "over", x: 5, y: 5 });
+    const row = under.closest("[role=row]");
+    expect(row?.hasAttribute("data-dropping")).toBe(true);
+    under = screen.getByText("file-4.txt");
+    api.emitDrag({ kind: "over", x: 5, y: 50 });
+    expect(row?.hasAttribute("data-dropping")).toBe(false);
+    expect(api.dragTargets).toEqual([`${downloads}\\Work`, downloads]);
+    under = screen.getByText("Work");
+    api.emitDrag({ kind: "dropped", x: 5, y: 5, drag: 7 });
+    expect(document.querySelector("[data-dropping]")).toBeNull();
+    await waitFor(() => {
+      expect(api.changes).toEqual([
+        { drop: { drag: 7, folder: `${downloads}\\Work`, allowHydration: false } },
+      ]);
+    });
+
+    under = screen.getByRole("button", { name: "Home" });
+    api.emitDrag({ kind: "dropped", x: 5, y: 5, drag: 8 });
+    expect(api.changes).toHaveLength(1);
   });
 
   it("shows real places on Home", async () => {

@@ -14,9 +14,11 @@ import {
 import { FileIcon } from "../../components/FileIcon";
 import { ContextMenu, contextParts as Menu } from "../../components/menu";
 import { ResizeHandle } from "../../components/ResizeHandle";
+import { toNexusError } from "../../ipc/client";
 import type { Entry, FileSource, Selection, SortKey } from "../../ipc/types";
 import { categoryOf, formatDate, formatSize, typeLabel } from "../../lib/format";
 import {
+  useApi,
   useExplorer,
   useExplorerStore,
   useIndex,
@@ -42,6 +44,8 @@ import { RenameInput } from "./RenameInput";
 import { ViewItems } from "./ViewItems";
 
 const HEADER_HEIGHT = 30;
+/** How far the pointer moves before a click becomes a drag. */
+const DRAG_DISTANCE = 5;
 /** Columns shrink before the window scrolls; spare width stays at the end. */
 const GRIDS: Record<Layout, string> = {
   folder:
@@ -95,6 +99,8 @@ interface RowProps {
   terms: readonly string[] | null;
   /** The passage that matches, when the name does not. */
   excerpt: string | undefined;
+  /** The folder that takes files dropped on the row. */
+  drop: string | undefined;
 }
 
 function Marked({ name, terms }: { name: string; terms: readonly string[] }) {
@@ -147,6 +153,7 @@ const Row = memo(function Row(props: RowProps) {
       role="row"
       id={id}
       data-index={index}
+      data-drop={props.drop}
       aria-rowindex={index + 2}
       aria-selected={selected}
       className={`absolute inset-x-2 rounded-row ${GRIDS[layout]} ${
@@ -400,6 +407,7 @@ export function FolderMenu({ folder }: { folder: ReadyFolder }) {
 }
 
 export function FileList({ folder }: { folder: ReadyFolder }) {
+  const api = useApi();
   const store = useExplorerStore();
   const rowHeight = ROW_HEIGHT[usePreferences((s) => s.density)];
   const widths = usePreferences((s) => s.columns);
@@ -430,6 +438,8 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
   const [active, setActive] = useState(restored.active);
   /** Where a range selected with Shift begins. */
   const anchor = useRef(restored.active);
+  /** The held button, and what a click does once it is not a drag. */
+  const press = useRef<{ x: number; y: number; finish: () => void } | null>(null);
   const [activeView, setActiveView] = useState(view);
 
   // Row positions change with the view, so the keyboard cursor starts over.
@@ -515,13 +525,36 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
     setActive(index);
     // The menu applies to the whole selection when it opens on part of it.
     if (event.button === 2 && selection.has(entry.id)) return;
+    const at = { x: event.clientX, y: event.clientY };
+    if (event.button === 0) press.current = { ...at, finish: () => undefined };
     if (event.shiftKey) {
       void selectRange(anchor.current, index, event.ctrlKey);
       return;
     }
-    anchor.current = index;
-    if (event.ctrlKey && event.button === 0) toggle(entry.id);
-    else select([entry.id]);
+    const finish = () => {
+      anchor.current = index;
+      if (event.ctrlKey && event.button === 0) toggle(entry.id);
+      else select([entry.id]);
+    };
+    // The user may be about to drag the whole selection.
+    if (event.button === 0 && selection.has(entry.id)) press.current = { ...at, finish };
+    else finish();
+  }
+
+  function drag(event: MouseEvent) {
+    const held = press.current;
+    if (!held) return;
+    if (event.buttons !== 1) {
+      press.current = null;
+      return;
+    }
+    if (Math.hypot(event.clientX - held.x, event.clientY - held.y) < DRAG_DISTANCE) return;
+    press.current = null;
+    const entryIds = [...store.getState().selection];
+    if (entryIds.length === 0) return;
+    api.dragEntries({ listingId: folder.listingId, entryIds }).catch((error: unknown) => {
+      store.getState().notify({ message: toNexusError(error).message });
+    });
   }
 
   /** The Menu key and Shift+F10 open the menu next to the selected row. */
@@ -645,6 +678,11 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
               select([]);
             }
           }}
+          onMouseMove={drag}
+          onMouseUp={() => {
+            press.current?.finish();
+            press.current = null;
+          }}
           onDoubleClick={(event) => {
             const target = hit(event);
             if (event.target instanceof HTMLInputElement) return;
@@ -697,6 +735,7 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
                   layout={layout}
                   terms={terms}
                   excerpt={entry && excerpts.get(entry.id)}
+                  drop={entry?.kind === "directory" ? pathOf(folder, entry) : undefined}
                   renaming={entry !== undefined && entry.id === renamingId}
                 />
               );

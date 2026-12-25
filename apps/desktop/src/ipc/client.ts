@@ -11,6 +11,8 @@ import type {
   DownloadsChange,
   DownloadsRequest,
   DownloadsStatus,
+  DragEvent,
+  DropRequest,
   EntryIdsRequest,
   EntryPosition,
   ExcerptsRequest,
@@ -32,6 +34,7 @@ import type {
   RulePreview,
   SearchPage,
   SearchRequest,
+  Selection,
   ShellRequest,
   TransferRequest,
   WatchRequest,
@@ -84,6 +87,13 @@ export interface NexusApi {
   watchFolder(request: WatchRequest, onChange: () => void): Promise<void>;
   /** Copies or moves listed entries to another listed folder. */
   transferEntries(request: TransferRequest): Promise<number>;
+  /** Lets the user drag listed entries, until they let go of the button. */
+  dragEntries(selection: Selection): Promise<void>;
+  /** Reports files from any program that are dragged over the window. */
+  watchDrags(onEvent: (event: DragEvent) => void): Promise<void>;
+  /** Tells Windows which folder is under the pointer. */
+  dragTarget(folder: string | null): Promise<void>;
+  dropFiles(request: DropRequest): Promise<number>;
   /** Opens a window of Windows about the selection. */
   shellAction(request: ShellRequest): Promise<void>;
 }
@@ -126,6 +136,10 @@ export const tauriApi: NexusApi = {
   watchFolder: (request, onChange) =>
     invoke("watch_folder", { request, events: new Channel(onChange) }),
   transferEntries: (request) => invoke("transfer_entries", { request }),
+  dragEntries: (selection) => invoke("drag_entries", { selection }),
+  watchDrags: (onEvent) => invoke("watch_drags", { events: new Channel(onEvent) }),
+  dragTarget: (folder) => invoke("drag_target", { folder }),
+  dropFiles: (request) => invoke("drop_files", { request }),
   shellAction: (request) => invoke("shell_action", { request }),
 };
 
