@@ -131,3 +131,22 @@ describe("view and opening", () => {
     expect(state().notice).toMatchObject({ message: "No app" });
   });
 });
+
+describe("filter", () => {
+  it("narrows the current folder without reading it again", async () => {
+    api.folders.set("C:\\F", [makeEntry(0, { name: "Report.pdf" }), makeEntry(1)]);
+    await state().navigate("C:\\F");
+    await state().setFilter("report");
+    expect(state().folder).toMatchObject({ status: "ready", total: 1 });
+    expect(api.listRequests).toHaveLength(1);
+  });
+
+  it("survives a refresh but not a visit to another folder", async () => {
+    await state().navigate("C:\\A");
+    await state().setFilter("b");
+    await state().refresh();
+    expect(state().view.filter).toBe("b");
+    await state().navigate("C:\\A\\B");
+    expect(state().view.filter).toBe("");
+  });
+});

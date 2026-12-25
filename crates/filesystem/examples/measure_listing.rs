@@ -30,6 +30,7 @@ fn measure(files: usize, path: &str) {
         sort: SortKey::Name,
         direction,
         show_hidden: false,
+        filter: String::new(),
     };
     let browser = Browser::default();
     let (mut first_page, mut resort) = (Vec::new(), Vec::new());

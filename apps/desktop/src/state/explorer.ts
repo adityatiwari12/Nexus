@@ -41,14 +41,23 @@ export interface Notice {
   confirm?: { label: string; run: () => void };
 }
 
+export interface Viewport {
+  listingId: number | null;
+  scrollTop: number;
+  active: number;
+}
+
 export interface ExplorerState {
   history: { entries: Route[]; index: number };
   folder: FolderState | null;
   view: ViewOptions;
   selectedId: number | null;
   notice: Notice | null;
+  /** Where the list was left. Written while scrolling, so it is not reactive. */
+  readonly viewport: Viewport;
   goHome: () => void;
   navigate: (path: string) => Promise<void>;
+  visit: (route: Route) => Promise<void>;
   activate: (entry: Entry) => Promise<void>;
   back: () => Promise<void>;
   forward: () => Promise<void>;
@@ -56,9 +65,12 @@ export interface ExplorerState {
   refresh: () => Promise<void>;
   sortBy: (sort: SortKey) => Promise<void>;
   toggleHidden: () => Promise<void>;
+  setFilter: (filter: string) => Promise<void>;
   ensureRange: (start: number, end: number) => Promise<void>;
   select: (id: number | null) => void;
   dismissNotice: () => void;
+  /** Stops outstanding work when the tab closes. */
+  dispose: () => void;
 }
 
 export type ExplorerStore = StoreApi<ExplorerState>;
@@ -69,6 +81,19 @@ export function entryAt(folder: ReadyFolder, index: number): Entry | undefined {
 
 export function parentPath(folder: FolderState | null): string | null {
   return folder?.status === "ready" ? (folder.info.segments.at(-2)?.path ?? null) : null;
+}
+
+/** For display and for copying; opening uses the entry's identity instead. */
+export function pathOf(folder: ReadyFolder, entry: Entry): string {
+  return `${folder.info.path.replace(/\\$/, "")}\\${entry.name}`;
+}
+
+export function routeTo(folder: ReadyFolder, entry: Entry): Route {
+  return {
+    kind: "folder",
+    path: pathOf(folder, entry),
+    entry: { listingId: folder.listingId, entryId: entry.id },
+  };
 }
 
 function readyFolder(page: DirectoryPage): ReadyFolder {
@@ -147,17 +172,21 @@ export function createExplorerStore(api: NexusApi): ExplorerStore {
       }
     }
 
+    function leaveFolder(history: ExplorerState["history"]) {
+      set((state) => ({ history, view: { ...state.view, filter: "" } }));
+    }
+
     function visit(route: Route): Promise<void> {
       const { entries, index } = get().history;
       const kept = [...entries.slice(0, index + 1), route].slice(-MAX_HISTORY);
-      set({ history: { entries: kept, index: kept.length - 1 } });
+      leaveFolder({ entries: kept, index: kept.length - 1 });
       return load();
     }
 
     function move(step: number): Promise<void> {
       const { entries, index } = get().history;
       if (!entries[index + step]) return Promise.resolve();
-      set({ history: { entries, index: index + step } });
+      leaveFolder({ entries, index: index + step });
       return load();
     }
 
@@ -210,10 +239,12 @@ export function createExplorerStore(api: NexusApi): ExplorerStore {
     return {
       history: { entries: [{ kind: "home" }], index: 0 },
       folder: null,
-      view: { sort: "name", direction: "ascending", showHidden: false },
+      view: { sort: "name", direction: "ascending", showHidden: false, filter: "" },
       selectedId: null,
       notice: null,
+      viewport: { listingId: null, scrollTop: 0, active: 0 },
 
+      visit,
       goHome: () => {
         const { entries, index } = get().history;
         if (entries[index]?.kind !== "home") void visit({ kind: "home" });
@@ -224,8 +255,7 @@ export function createExplorerStore(api: NexusApi): ExplorerStore {
         if (folder?.status !== "ready") return;
         const reference = { listingId: folder.listingId, entryId: entry.id };
         if (entry.kind === "directory") {
-          const path = `${folder.info.path.replace(/\\$/, "")}\\${entry.name}`;
-          await visit({ kind: "folder", path, entry: reference });
+          await visit(routeTo(folder, entry));
         } else {
           await open(reference, entry.name, false);
         }
@@ -247,6 +277,10 @@ export function createExplorerStore(api: NexusApi): ExplorerStore {
         const { view } = get();
         set({ selectedId: null });
         return applyView({ ...view, showHidden: !view.showHidden });
+      },
+      setFilter: (filter) => {
+        set({ selectedId: null });
+        return applyView({ ...get().view, filter });
       },
       ensureRange: async (start, end) => {
         const { folder, view } = get();
@@ -289,6 +323,7 @@ export function createExplorerStore(api: NexusApi): ExplorerStore {
       dismissNotice: () => {
         set({ notice: null });
       },
+      dispose: cancelActive,
     };
   });
 }

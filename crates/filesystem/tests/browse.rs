@@ -14,6 +14,7 @@ const VIEW: ViewOptions = ViewOptions {
     sort: SortKey::Name,
     direction: SortDirection::Ascending,
     show_hidden: false,
+    filter: String::new(),
 };
 
 fn request(location: Location, page_size: u32) -> ListRequest {
@@ -141,6 +142,7 @@ fn resorting_keeps_entry_identity() {
                 sort: SortKey::Size,
                 direction: SortDirection::Descending,
                 show_hidden: false,
+                filter: String::new(),
             },
             offset: 0,
             page_size: 10,
@@ -348,4 +350,13 @@ fn forged_entry_references_are_rejected() {
             .unwrap_err();
         assert_eq!(error.code, ErrorCode::StaleEntry);
     }
+}
+
+#[test]
+fn oversized_filter_is_rejected() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut oversized = request(at(dir.path()), 10);
+    oversized.view.filter = "x".repeat(2_000);
+    let error = Browser::default().list(&oversized).unwrap_err();
+    assert_eq!(error.code, ErrorCode::Unsupported);
 }

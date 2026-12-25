@@ -68,12 +68,12 @@ export class FakeApi implements NexusApi {
     if (!Array.isArray(folder)) return Promise.reject(asError(folder));
     const id = this.nextId++;
     this.listings.set(id, { path, entries: folder });
-    return this.slice(id, 0, request.pageSize);
+    return this.slice(id, 0, request.pageSize, request.view.filter);
   }
 
   listPage(request: PageRequest): Promise<DirectoryPage> {
     this.pageRequests.push(request);
-    return Promise.resolve(this.slice(request.listingId, request.offset, request.pageSize));
+    return Promise.resolve(this.slice(request.listingId, request.offset, request.pageSize, request.view.filter));
   }
 
   cancelRequest(requestId: string): Promise<void> {
@@ -94,9 +94,10 @@ export class FakeApi implements NexusApi {
     return Promise.resolve(this.placesResult);
   }
 
-  private slice(id: number, offset: number, size: number): DirectoryPage {
+  private slice(id: number, offset: number, size: number, filter: string): DirectoryPage {
     const listing = this.listings.get(id);
     if (!listing) throw new Error("unknown listing in test");
+    const entries = listing.entries.filter((e) => e.name.toLowerCase().includes(filter));
     const parts = listing.path.split("\\").filter(Boolean);
     return {
       listingId: id,
@@ -109,10 +110,10 @@ export class FakeApi implements NexusApi {
         })),
       },
       offset,
-      total: listing.entries.length,
+      total: entries.length,
       hiddenCount: 0,
       unreadableCount: 0,
-      entries: listing.entries.slice(offset, offset + size),
+      entries: entries.slice(offset, offset + size),
     };
   }
 }

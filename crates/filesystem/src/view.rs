@@ -5,10 +5,12 @@ use nexus_shared_types::{SortDirection, SortKey, ViewOptions};
 use crate::{natural, scan::RawEntry};
 
 /// Returns indices into `entries` in display order, folders first.
-pub fn arrange(entries: &[RawEntry], view: ViewOptions) -> Vec<u32> {
+pub fn arrange(entries: &[RawEntry], view: &ViewOptions) -> Vec<u32> {
+    let filter = view.filter.trim().to_lowercase();
     let mut order: Vec<u32> = (0u32..)
         .zip(entries)
         .filter(|(_, entry)| view.show_hidden || !entry.is_hidden())
+        .filter(|(_, entry)| filter.is_empty() || entry.sort_name.contains(&filter))
         .map(|(index, _)| index)
         .collect();
     order.sort_unstable_by(|&a, &b| {
@@ -17,7 +19,7 @@ pub fn arrange(entries: &[RawEntry], view: ViewOptions) -> Vec<u32> {
     order
 }
 
-fn compare(a: &RawEntry, b: &RawEntry, view: ViewOptions) -> Ordering {
+fn compare(a: &RawEntry, b: &RawEntry, view: &ViewOptions) -> Ordering {
     let directed = |order: Ordering| match view.direction {
         SortDirection::Ascending => order,
         SortDirection::Descending => order.reverse(),
@@ -67,8 +69,9 @@ mod tests {
             sort,
             direction,
             show_hidden: false,
+            filter: String::new(),
         };
-        arrange(entries, view)
+        arrange(entries, &view)
             .into_iter()
             .map(|i| entries[i as usize].name.to_str().unwrap())
             .collect()
@@ -129,7 +132,27 @@ mod tests {
             sort: SortKey::Name,
             direction: SortDirection::Ascending,
             show_hidden: true,
+            filter: String::new(),
         };
-        assert_eq!(arrange(&entries, view).len(), 6);
+        assert_eq!(arrange(&entries, &view).len(), 6);
+    }
+
+    #[test]
+    fn filter_matches_any_part_of_the_name_and_ignores_case() {
+        let entries = sample();
+        let matches = |filter: &str| {
+            let view = ViewOptions {
+                sort: SortKey::Name,
+                direction: SortDirection::Ascending,
+                show_hidden: false,
+                filter: filter.into(),
+            };
+            arrange(&entries, &view).len()
+        };
+        assert_eq!(matches(" B "), 2);
+        assert_eq!(matches(".TXT"), 2);
+        assert_eq!(matches("secret"), 0, "hidden entries stay hidden");
+        assert_eq!(matches("*"), 0, "there are no wildcards");
+        assert_eq!(matches("  "), 5);
     }
 }

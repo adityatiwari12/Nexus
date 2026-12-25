@@ -28,13 +28,15 @@ pub enum SortDirection {
 }
 
 /// How a listing is presented. Changing it never touches the disk.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[ts(export)]
 pub struct ViewOptions {
     pub sort: SortKey,
     pub direction: SortDirection,
     pub show_hidden: bool,
+    /// Shows only names containing this text, ignoring case. Empty shows all.
+    pub filter: String,
 }
 
 /// Refers to one entry of a listing the engine has already produced.
@@ -68,7 +70,7 @@ pub struct ListRequest {
     pub page_size: u32,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[ts(export)]
 pub struct PageRequest {

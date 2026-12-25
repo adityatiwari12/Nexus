@@ -22,6 +22,8 @@ const MAX_LISTINGS: usize = 16;
 /// Entries kept across all listings; the newest listing is always kept.
 const MAX_CACHED_ENTRIES: usize = 500_000;
 const MAX_REQUEST_ID_LENGTH: usize = 64;
+/// Longer than any file name, so a longer filter cannot match.
+const MAX_FILTER_LENGTH: usize = 1024;
 const MAX_EARLY_CANCELLATIONS: usize = 64;
 
 /// A validated file, ready to be handed to the Windows shell.
@@ -39,17 +41,17 @@ struct Listing {
 }
 
 impl Listing {
-    fn order(&self, view: ViewOptions) -> Arc<[u32]> {
+    fn order(&self, view: &ViewOptions) -> Arc<[u32]> {
         let mut cached = lock(&self.order);
-        if let Some((_, order)) = cached.as_ref().filter(|(v, _)| *v == view) {
+        if let Some((_, order)) = cached.as_ref().filter(|(v, _)| v == view) {
             return Arc::clone(order);
         }
         let order: Arc<[u32]> = view::arrange(&self.snapshot.entries, view).into();
-        *cached = Some((view, Arc::clone(&order)));
+        *cached = Some((view.clone(), Arc::clone(&order)));
         order
     }
 
-    fn page(&self, view: ViewOptions, offset: u32, page_size: u32) -> DirectoryPage {
+    fn page(&self, view: &ViewOptions, offset: u32, page_size: u32) -> DirectoryPage {
         let order = self.order(view);
         let entries = order
             .iter()
@@ -90,6 +92,7 @@ pub struct Browser {
 impl Browser {
     /// Reads a directory from disk and returns its first page.
     pub fn list(&self, request: &ListRequest) -> Result<DirectoryPage, NexusError> {
+        check(&request.view)?;
         let cancel = self.begin(&request.request_id)?;
         let result = self
             .resolve(&request.location)
@@ -97,13 +100,14 @@ impl Browser {
         lock(&self.state).running.remove(&request.request_id);
 
         let listing = self.store(result?);
-        Ok(listing.page(request.view, 0, request.page_size))
+        Ok(listing.page(&request.view, 0, request.page_size))
     }
 
     /// Returns part of an earlier listing without reading the disk again.
     pub fn page(&self, request: &PageRequest) -> Result<DirectoryPage, NexusError> {
+        check(&request.view)?;
         let listing = self.listing(request.listing_id)?;
-        Ok(listing.page(request.view, request.offset, request.page_size))
+        Ok(listing.page(&request.view, request.offset, request.page_size))
     }
 
     pub fn cancel(&self, request_id: &str) {
@@ -211,6 +215,16 @@ impl Browser {
         }
         listing
     }
+}
+
+fn check(view: &ViewOptions) -> Result<(), NexusError> {
+    if view.filter.len() > MAX_FILTER_LENGTH {
+        return Err(NexusError::new(
+            ErrorCode::Unsupported,
+            "This filter is too long.",
+        ));
+    }
+    Ok(())
 }
 
 fn cached_entries(listings: &VecDeque<Arc<Listing>>) -> usize {

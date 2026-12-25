@@ -5,4 +5,8 @@ import type { SortKey } from "./SortKey";
 /**
  * How a listing is presented. Changing it never touches the disk.
  */
-export type ViewOptions = { sort: SortKey, direction: SortDirection, showHidden: boolean, };
+export type ViewOptions = { sort: SortKey, direction: SortDirection, showHidden: boolean, 
+/**
+ * Shows only names containing this text, ignoring case. Empty shows all.
+ */
+filter: string, };
