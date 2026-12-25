@@ -1,0 +1,86 @@
+@import "tailwindcss";
+@import "./tokens/tokens.css";
+
+@theme inline {
+  --color-*: initial;
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-subtle: var(--surface-subtle);
+  --color-rail: var(--rail);
+  --color-primary: var(--text-primary);
+  --color-secondary: var(--text-secondary);
+  --color-muted: var(--text-muted);
+  --color-border: var(--border);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-solid: var(--accent-solid);
+  --color-accent-solid-text: var(--accent-solid-text);
+  --color-accent-soft: var(--accent-soft);
+  --color-focus: var(--focus);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --font-sans: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", sans-serif;
+  --radius-input: 6px;
+  --radius-control: 8px;
+  --radius-panel: 12px;
+  --radius-card: 16px;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    overflow: hidden;
+  }
+
+  body {
+    background: var(--canvas);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    line-height: 1.4;
+    user-select: none;
+    scrollbar-color: var(--text-muted) transparent;
+  }
+
+  button:not(:disabled) {
+    cursor: default;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+  }
+}
+
+/* Fast folders never flash a loading message. */
+@keyframes reveal {
+  from {
+    visibility: hidden;
+  }
+  to {
+    visibility: visible;
+  }
+}
+
+@utility reveal-late {
+  animation: reveal 0s 250ms both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}
+
+/* Selection uses background color, which high contrast mode removes. */
+@media (forced-colors: active) {
+  [aria-selected="true"],
+  [aria-checked="true"],
+  [aria-current] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}

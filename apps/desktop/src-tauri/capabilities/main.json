@@ -1,0 +1,13 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "The complete set of requests the main window may make. No Tauri core or plugin permissions are granted.",
+  "windows": ["main"],
+  "permissions": [
+    "allow-list-directory",
+    "allow-list-page",
+    "allow-cancel-request",
+    "allow-open-entry",
+    "allow-places"
+  ]
+}

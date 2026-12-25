@@ -1,0 +1,44 @@
+/* Values come from design.md, section 2. */
+:root {
+  color-scheme: light;
+  --canvas: #f5f6fa;
+  --surface: #ffffff;
+  --surface-subtle: #f8f8fc;
+  --rail: #f1f0fa;
+  --text-primary: #18182b;
+  --text-secondary: #555b70;
+  --text-muted: #676c80;
+  --border: #e4e5ee;
+  --accent: #6254dc;
+  --accent-hover: #5143c8;
+  --accent-solid: #6254dc;
+  --accent-solid-text: #ffffff;
+  --accent-soft: #eeebff;
+  --focus: #6254dc;
+  --success: #177a57;
+  --warning: #9b5c00;
+  --danger: #b52f4d;
+  --shadow: rgba(24, 24, 43, 0.08);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #12131a;
+  --surface: #1a1c25;
+  --surface-subtle: #20222d;
+  --rail: #181923;
+  --text-primary: #f0f1f7;
+  --text-secondary: #b2b7cb;
+  --text-muted: #949bb0;
+  --border: #343746;
+  --accent: #a69aff;
+  --accent-hover: #bcb3ff;
+  --accent-solid: #6254dc;
+  --accent-solid-text: #ffffff;
+  --accent-soft: #302950;
+  --focus: #b2a8ff;
+  --success: #70d6a6;
+  --warning: #f4be71;
+  --danger: #ff9dad;
+  --shadow: rgba(0, 0, 0, 0.2);
+}
