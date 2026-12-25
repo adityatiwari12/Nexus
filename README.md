@@ -10,6 +10,8 @@ A local-first file explorer for Windows, built with Rust, Tauri 2 and React.
 - Tabs, each with its own history
 - Folder browsing with back, forward, up, breadcrumbs and an editable path
 - Search across the folders you choose, by name, type, size, date and place. `PDFs from last week` or `videos larger than 1 GB` become filters you can change or remove. There is no AI model: the same words always mean the same filters
+- If you turn it on, search in the text of PDF, Word, Excel, PowerPoint and plain text files. The matching passage is shown next to the name
+- Quick Look: press Space to see text, documents and images without opening them
 - Saved searches, and results that update while files change
 - A filter for the names in the current folder
 - Sorting, resizable columns, hidden items, three row heights, and lists that stay responsive with tens of thousands of files
@@ -21,7 +23,7 @@ A local-first file explorer for Windows, built with Rust, Tauri 2 and React.
 
 Nexus makes no network requests of its own and collects no telemetry.
 
-Nothing is searchable until you choose folders. Nexus then keeps the names, dates and sizes of the files in them in `%LOCALAPPDATA%\io.github.adityatiwari12.nexus`, with your choices and the history of file changes. The data is not encrypted. It is protected by your Windows user account.
+Nothing is searchable until you choose folders. Nexus then keeps the names, dates and sizes of the files in them in `%LOCALAPPDATA%\io.github.adityatiwari12.nexus`, with your choices and the history of file changes. It reads what is in documents only after you turn on **Also search the text of documents**, keeps their text in the `content` folder there, and deletes that folder when you turn it off. The data is not encrypted. It is protected by your Windows user account.
 
 ## Build and run
 
@@ -83,7 +85,8 @@ cargo test --workspace
 | Ctrl+B | Show or collapse the sidebar |
 | F5, Ctrl+R | Refresh |
 | Arrows, Page Up, Page Down, Home, End | Move in the file list |
-| Shift or Ctrl with arrows or click, Space | Select several items |
+| Space | Quick Look; again or Esc to close it |
+| Shift or Ctrl with arrows or click, Ctrl+Space | Select several items |
 | Ctrl+A, Esc | Select all, clear selection |
 | Ctrl+C, Ctrl+X, Ctrl+V | Copy, cut, paste |
 | Ctrl+Z | Undo the last change |
@@ -106,6 +109,8 @@ cargo test --workspace
 | `crates/filesystem` | Path validation and directory browsing |
 | `crates/search` | What search text means: filters, dates, sizes |
 | `crates/index` | Follows chosen folders and answers searches |
+| `crates/extract` | Reads documents in a restricted process |
+| `crates/content` | The text of documents and searches in it |
 | `crates/operations` | File operations, their journal and undo |
 | `crates/platform-win` | Windows API adapter, the only crate with `unsafe` code |
 | `docs/adr` | Architecture decisions |

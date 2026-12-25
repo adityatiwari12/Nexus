@@ -211,6 +211,8 @@ Unit tests must cover conflicting filters, negation if supported, malformed date
 
 ## 9. Document content indexing and previews
 
+Implemented as described in [ADR 6](docs/adr/0006-document-text.md).
+
 Opt-in at onboarding; metadata indexing remains fast regardless. Start with TXT, MD, CSV, JSON and common source files, then PDF with text layer, DOCX and XLSX via bounded extraction libraries. Support other formats only after testing. Scanned/image-only PDFs are not searchable by text without optional later OCR; clearly label unsupported/encrypted/oversized/failed content. Do not invoke Office macros, scripts, active PDF content, archives recursively or automatic internet fetches.
 
 - Extraction jobs keyed by object revision; cancel stale jobs when file changes. Use byte/file/page/time/archive-expansion limits; proposed initial max document 50 MB and extracted text 2 MB, adjustable. Isolate risky format parsers in constrained worker subprocesses with timeout and memory limits; never parse elevated.

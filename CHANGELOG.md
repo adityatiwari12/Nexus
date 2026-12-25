@@ -17,9 +17,12 @@
 
 - Search names, types, sizes, dates and places in the folders you choose, with filters you can edit, similar spellings when nothing matches, and live results
 - Saved searches in the sidebar
+- Search in the text of documents, off until you turn it on
+- Quick Look for text, documents and images with Space
 
 ### Changed
 
+- Space opens Quick Look; Ctrl+Space selects single items
 - Starting is faster with many searchable files: on NTFS drives only folders that changed are read again
 - Refreshing keeps your place and selection
 - Redesigned the interface: one title bar with tabs, a single toolbar, layered neutral surfaces, colored file icons and a new logo
@@ -27,7 +30,8 @@
 
 ### Not yet available
 
-- Search in the content of files, and by where a file was downloaded from
+- Search by where a file was downloaded from
+- The layout of PDF and Office documents in Quick Look, which shows their text; audio, video and text in scanned pages
 - Drag and drop, merging folders, and the Properties and Open with commands
 - Automatic updates when another program changes a folder; press F5 to refresh
 - The inspector and thumbnails

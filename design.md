@@ -143,6 +143,7 @@ Example: WhatsApp image from 24th December → Source: WhatsApp; Type: Images; D
 - Results: name with its matches in bold, folder (its last part stays visible), source, relevant timestamp, size. Safe highlighted matches and content excerpts as text.
 - Relevance, name, modified, size sort. Stable cursor and scroll anchor; cancel stale requests.
 - Down moves from the field to the results; Enter opens the selected one. Search suggestions from local history only if enabled.
+- A result that was found by its text comes after all matching names and shows the passage after its name, starting just before the match.
 - Distinguish no results, partial index, content pending, disconnected volume, inaccessible result, search canceled. Offer practical recovery.
 
 ### Smart collections
@@ -160,6 +161,8 @@ List grouped by Source or Type; separate queue and persistent audit history. Rul
 Known examples: Downloads/ChatGPT/PDFs/paper.pdf; Downloads/WhatsApp/Images/photo.jpg. Unknown remains Unknown. States: waiting for completion, needs review, organized, skipped, failed. Give reason/retry/undo where safe.
 
 ### Quick Look and inspector
+
+Quick Look is a dialog over the list, opened with Space or from the menu. Up and Down move the selection behind it, Enter opens the file, and Space or Esc closes it and returns to the list. Text files use a monospaced font; documents use the interface font and say that their layout is missing. A file without a preview gets its icon and the reason. Files stored online are never downloaded for it.
 
 Inspector tabs: Preview, Details, Activity. Show exact path with copy, dates, size, category, provenance confidence, tags and genuinely recorded activity. Support images, PDF pages, bounded text/code previews, compatible audio/video; provide Open when unsupported. Use safe, bounded native/isolated handlers; do not execute macros, scripts, HTML or remote content. Large files start with bounded excerpts; do not hydrate cloud placeholders without consent.
 
