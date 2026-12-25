@@ -19,6 +19,7 @@ File names and paths are untrusted, and a compromised web view must gain as litt
 - `unsafe` code is denied by lint outside `crates/platform-win`, where every block documents why it is sound.
 - The search index covers only folders the user chose. The interface can ask to add, exclude or remove a folder, and gets back only matching entries. [ADR 4](0004-search-index.md) lists what is left out.
 - Previews and passages take listed entries, never paths. Documents are parsed in a restricted process, see [ADR 6](0006-document-text.md).
+- Download rules name folders below the followed folder only. What a browser reports is checked against the file on disk and can never name an action, see [ADR 7](0007-downloads.md).
 - Changes to files take listed entries, or the clipboard as the engine reads it. The interface never supplies a source or destination path. [ADR 3](0003-file-operations.md) describes their safeguards.
 
 ## Known limits

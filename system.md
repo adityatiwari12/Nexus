@@ -256,6 +256,8 @@ Example rule:
 
 Modes can coexist by rule; virtual categories are queries, not duplicate files. Root is Windows Known Folder Downloads, not a hard-coded C drive path. Support downloads completed elsewhere only when explicitly approved. Do not silently rearrange historical downloads. Existing-file bulk organization must use preview and user confirmation.
 
+Implemented decisions, evidence levels and limits: [ADR 7](docs/adr/0007-downloads.md).
+
 ## 11. File operations and recovery
 
 Operations are explicit jobs (queued/running/awaiting-conflict/succeeded/partial/failed/canceled), not optimistically declared successful. Validate source ID/revision and destination directly against live filesystem. Resolve path components safely and recheck identity after acquiring handles where practical; account for race conditions. Avoid path-based checks alone. Perform as current user with least privilege; re-check scope and access. Never follow unexpected reparse points in organizer.

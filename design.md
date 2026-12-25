@@ -152,9 +152,9 @@ Dynamic filtered views, never physical directories. Same file may appear in seve
 
 ### Downloads
 
-List grouped by Source or Type; separate queue and persistent audit history. Rule editor: source, extension, size range, destination template, priority, confidence threshold, mode, exclusions and dry-run preview.
+The view is called Sources, because Downloads is the folder. It lists every followed file, newest first, with its source as a column. The eight most common sources, the chosen one and Unknown are buttons above the list; the rest are in a menu. An inferred source reads "Likely ChatGPT"; one the browser reported has a check mark, with the reason in a tooltip. A single line above the list, and a count in the sidebar, say when suggestions wait for review. Rules read as sentences, and their editor shows which files would match and where they would go before anything is saved.
 
-- Virtual (default): tag/classify only.
+- Without a rule, files are only listed by source and never moved.
 - Review: propose physical destination and ask for confirmation.
 - Auto-move: enabled explicitly, completed downloads only, sufficient confidence, safe non-overwriting conflict handling and undo where possible.
 

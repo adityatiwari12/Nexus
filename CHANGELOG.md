@@ -19,6 +19,9 @@
 - Saved searches in the sidebar
 - Search in the text of documents, off until you turn it on
 - Quick Look for text, documents and images with Space
+- Sources: see which app or site your downloads came from and how sure that is, correct it, and search with `from ChatGPT`. Off until you turn it on
+- Rules that suggest a folder for downloads, or move them by themselves once your browser reports them as complete
+- An extension for Chrome and Edge that reports finished downloads to Nexus on the same computer
 
 ### Changed
 
@@ -30,7 +33,7 @@
 
 ### Not yet available
 
-- Search by where a file was downloaded from
+- The browser extension in the Chrome and Edge stores; it has to be loaded by hand. Firefox
 - The layout of PDF and Office documents in Quick Look, which shows their text; audio, video and text in scanned pages
 - Drag and drop, merging folders, and the Properties and Open with commands
 - Automatic updates when another program changes a folder; press F5 to refresh

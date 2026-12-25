@@ -11,6 +11,7 @@ A local-first file explorer for Windows, built with Rust, Tauri 2 and React.
 - Folder browsing with back, forward, up, breadcrumbs and an editable path
 - Search across the folders you choose, by name, type, size, date and place. `PDFs from last week` or `videos larger than 1 GB` become filters you can change or remove. There is no AI model: the same words always mean the same filters
 - If you turn it on, search in the text of PDF, Word, Excel, PowerPoint and plain text files. The matching passage is shown next to the name
+- If you turn it on, see which app or site your downloads came from, and let rules suggest folders for them or move them. Guesses are marked as such, files are never replaced, and every move can be undone
 - Quick Look: press Space to see text, documents and images without opening them
 - Saved searches, and results that update while files change
 - A filter for the names in the current folder
@@ -23,7 +24,7 @@ A local-first file explorer for Windows, built with Rust, Tauri 2 and React.
 
 Nexus makes no network requests of its own and collects no telemetry.
 
-Nothing is searchable until you choose folders. Nexus then keeps the names, dates and sizes of the files in them in `%LOCALAPPDATA%\io.github.adityatiwari12.nexus`, with your choices and the history of file changes. It reads what is in documents only after you turn on **Also search the text of documents**, keeps their text in the `content` folder there, and deletes that folder when you turn it off. The data is not encrypted. It is protected by your Windows user account.
+Nothing is searchable until you choose folders. Nexus then keeps the names, dates and sizes of the files in them in `%LOCALAPPDATA%\io.github.adityatiwari12.nexus`, with your choices and the history of file changes. It reads what is in documents only after you turn on **Also search the text of documents**, keeps their text in the `content` folder there, and deletes that folder when you turn it off. The same goes for **Sources**, which keeps the names of downloads and sites in the `downloads` folder. The data is not encrypted. It is protected by your Windows user account.
 
 ## Build and run
 
@@ -48,6 +49,16 @@ npm run tauri build -- --no-bundle
 ```
 
 There is no installer yet.
+
+## Browser extension
+
+The extension tells Nexus when a download is complete and which site it came from. Without it, sources are judged by weaker signs and rules only suggest.
+
+1. In Nexus, open **Sources**, follow your downloads folder, then choose **Settings** and **Connect browsers**.
+2. Open `chrome://extensions` or `edge://extensions` and turn on **Developer mode**.
+3. Choose **Load unpacked** and pick the folder that Nexus shows.
+
+**Disconnect** and **Stop following** in the same place remove the connection again. The extension passes on the name of the site, never the full address, and nothing from private windows.
 
 ## Checks
 
@@ -104,6 +115,7 @@ cargo test --workspace
 | Path | Contents |
 |---|---|
 | `apps/desktop` | React interface |
+| `apps/browser-extension` | Reports finished downloads from Chrome and Edge |
 | `apps/desktop/src-tauri` | Tauri shell and commands |
 | `crates/shared-types` | Contracts between engine and interface |
 | `crates/filesystem` | Path validation and directory browsing |
@@ -111,6 +123,7 @@ cargo test --workspace
 | `crates/index` | Follows chosen folders and answers searches |
 | `crates/extract` | Reads documents in a restricted process |
 | `crates/content` | The text of documents and searches in it |
+| `crates/downloads` | Where downloads came from, and rules for them |
 | `crates/operations` | File operations, their journal and undo |
 | `crates/platform-win` | Windows API adapter, the only crate with `unsafe` code |
 | `docs/adr` | Architecture decisions |
