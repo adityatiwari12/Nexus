@@ -1,5 +1,9 @@
 ; Runs inside the installer that Tauri generates.
 
+; By default a silent update skips a file that Windows still holds, and then
+; reports success with the old program in place. Now it stops with an error.
+AllowSkipFiles off
+
 !macro NSIS_HOOK_POSTUNINSTALL
   ; An update keeps what the user set up.
   ${If} $UpdateMode <> 1
