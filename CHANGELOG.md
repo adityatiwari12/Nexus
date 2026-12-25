@@ -15,6 +15,9 @@
 - A choice to keep both, replace or skip when a name is taken; replaced items go to the Recycle Bin
 - Activity, a private history of file changes that survives restarts and reports interrupted ones
 
+- Search names, types, sizes, dates and places in the folders you choose, with filters you can edit, similar spellings when nothing matches, and live results
+- Saved searches in the sidebar
+
 ### Changed
 
 - Refreshing keeps your place and selection
@@ -23,7 +26,7 @@
 
 ### Not yet available
 
-- Search across folders
+- Search in the content of files, and by where a file was downloaded from
 - Drag and drop, merging folders, and the Properties and Open with commands
 - Automatic updates when another program changes a folder; press F5 to refresh
 - The inspector and thumbnails

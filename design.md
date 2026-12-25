@@ -82,7 +82,7 @@ Target 1440 × 900, minimum usable 1024 × 640. Test 100/125/150/200% Windows sc
 | Status bar | 26px, hidden on Home; item count, selection, scope and index health. Running operations and results appear in a bar above it |
 | File row | standard 30px; compact 26px; comfortable 38px |
 | Column header | 30px; adjustable, sortable columns. Spare width stays at the end so columns remain close together |
-| Command palette | centered, 640px max width, 90% viewport limit |
+| Search field | in the toolbar, in place of the path |
 
     ┌───────────────────────────────────────────────────────────────────┐
     │ ◇ Nexus    [Home] [Projects ×] +                       ─  □  ×    │
@@ -135,14 +135,14 @@ An original modular workspace with a restrained, airy feel.
 
 ### Search
 
-Ctrl+K opens command/search palette; persistent toolbar search transitions to Search mode. Ctrl+Shift+F focuses global search; Ctrl+F scopes to current folder.
+Ctrl+K and Ctrl+Shift+F open Search in the current tab, with the field in place of the path. There is no separate palette: one place shows the text, its chips and the results. Ctrl+F filters the current folder.
 
 Example: WhatsApp image from 24th December → Source: WhatsApp; Type: Images; Date: 24 Dec [inferred year]; Date field: Downloaded when known, otherwise explicit alternate context. Display parsed chips; all editable/removable. User must see exact interpretation, including year and time field; do not silently substitute missing metadata.
 
 - Default scope = approved indexed locations; label scope and partial coverage.
-- Results: name, parent path, source, relevant timestamp, size. Safe highlighted matches and content excerpts as text.
+- Results: name with its matches in bold, folder (its last part stays visible), source, relevant timestamp, size. Safe highlighted matches and content excerpts as text.
 - Relevance, name, modified, size sort. Stable cursor and scroll anchor; cancel stale requests.
-- Arrow keys/Enter/Escape in palette. Search suggestions from local history only if enabled.
+- Down moves from the field to the results; Enter opens the selected one. Search suggestions from local history only if enabled.
 - Distinguish no results, partial index, content pending, disconnected volume, inaccessible result, search canceled. Offer practical recovery.
 
 ### Smart collections
@@ -182,7 +182,7 @@ Appearance (System/Light/Dark, density, accent, rail); Search (roots, exclusions
 | Menu | keyboard navigation, disabled reasons, viewport-aware placement |
 | Empty state | clear cause plus actionable recovery; no decorative filler |
 
-Shortcuts: Ctrl+T new tab; Ctrl+W close tab; Ctrl+Tab next tab; Alt+Left/Right history; Alt+Up parent; Ctrl+L address; Ctrl+K palette; Ctrl+Shift+F global search; Ctrl+F folder search; Ctrl+C/X/V clipboard; Ctrl+Z undo; Ctrl+Shift+N folder; F2 rename; F5 refresh; Delete recycle if supported; Shift+Delete explicit permanent confirmation; Alt+Enter properties; Space preview; Escape overlay/cancel safe task. Bindings are configurable with conflict detection.
+Shortcuts: Ctrl+T new tab; Ctrl+W close tab; Ctrl+Tab next tab; Alt+Left/Right history; Alt+Up parent; Ctrl+L address; Ctrl+K or Ctrl+Shift+F search; Ctrl+F folder search; Ctrl+C/X/V clipboard; Ctrl+Z undo; Ctrl+Shift+N folder; F2 rename; F5 refresh; Delete recycle if supported; Shift+Delete explicit permanent confirmation; Alt+Enter properties; Space preview; Escape overlay/cancel safe task. Bindings are configurable with conflict detection.
 
 ## 6. Accessibility and UI performance
 

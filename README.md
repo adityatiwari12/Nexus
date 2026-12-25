@@ -2,13 +2,15 @@
 
 A local-first file explorer for Windows, built with Rust, Tauri 2 and React.
 
-**Status: early development.** You can browse, open and organize real files. Nexus has no search across folders yet. See [the changelog](CHANGELOG.md) for what works and [the development plan](prompt.md) for what comes next.
+**Status: early development.** You can browse, search, open and organize real files. See [the changelog](CHANGELOG.md) for what works and [the development plan](prompt.md) for what comes next.
 
 ## What works
 
 - Home with your Windows folders and drives, including drive capacity
 - Tabs, each with its own history
 - Folder browsing with back, forward, up, breadcrumbs and an editable path
+- Search across the folders you choose, by name, type, size, date and place. `PDFs from last week` or `videos larger than 1 GB` become filters you can change or remove. There is no AI model: the same words always mean the same filters
+- Saved searches, and results that update while files change
 - A filter for the names in the current folder
 - Sorting, resizable columns, hidden items, three row heights, and lists that stay responsive with tens of thousands of files
 - Opening files in their default app, with a confirmation before downloading cloud-only files
@@ -18,6 +20,8 @@ A local-first file explorer for Windows, built with Rust, Tauri 2 and React.
 - Light, dark and system themes
 
 Nexus makes no network requests of its own and collects no telemetry.
+
+Nothing is searchable until you choose folders. Nexus then keeps the names, dates and sizes of the files in them in `%LOCALAPPDATA%\io.github.adityatiwari12.nexus`, with your choices and the history of file changes. The data is not encrypted. It is protected by your Windows user account.
 
 ## Build and run
 
@@ -72,6 +76,7 @@ cargo test --workspace
 | Alt+Up | Up one level |
 | Ctrl+L | Edit the path |
 | Ctrl+F | Filter this folder |
+| Ctrl+K, Ctrl+Shift+F | Search |
 | Ctrl+T, Ctrl+W | New tab, close tab |
 | Ctrl+Tab, Ctrl+Shift+Tab | Next, previous tab |
 | Ctrl+1 to Ctrl+8, Ctrl+9 | Go to that tab, last tab |
@@ -99,6 +104,8 @@ cargo test --workspace
 | `apps/desktop/src-tauri` | Tauri shell and commands |
 | `crates/shared-types` | Contracts between engine and interface |
 | `crates/filesystem` | Path validation and directory browsing |
+| `crates/search` | What search text means: filters, dates, sizes |
+| `crates/index` | Follows chosen folders and answers searches |
 | `crates/operations` | File operations, their journal and undo |
 | `crates/platform-win` | Windows API adapter, the only crate with `unsafe` code |
 | `docs/adr` | Architecture decisions |
