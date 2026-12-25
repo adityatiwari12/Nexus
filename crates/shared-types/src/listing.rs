@@ -13,6 +13,8 @@ pub enum EntryKind {
 #[serde(rename_all = "lowercase")]
 #[ts(export)]
 pub enum SortKey {
+    /// Best match first. Only search results have such an order.
+    Relevance,
     Name,
     Modified,
     Type,
@@ -98,6 +100,8 @@ pub struct Entry {
     pub id: u32,
     /// For display only; unpaired surrogates are replaced.
     pub name: String,
+    /// The folder a search result is in, for display.
+    pub folder: Option<String>,
     pub kind: EntryKind,
     /// Lowercase, without the dot. Empty for folders and extensionless files.
     pub extension: String,
@@ -136,6 +140,7 @@ pub struct LocationInfo {
 pub struct DirectoryPage {
     #[ts(type = "number")]
     pub listing_id: u64,
+    /// Search results have no path and no segments.
     pub location: LocationInfo,
     pub offset: u32,
     /// Entries visible with the requested options.

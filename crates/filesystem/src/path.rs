@@ -146,6 +146,18 @@ pub fn describe(path: &Path) -> LocationInfo {
     }
 }
 
+/// Whether `path` is `folder` or lies below it, ignoring case as Windows does.
+/// Compares the text only; links are not resolved.
+pub fn is_same_or_inside(path: &Path, folder: &Path) -> bool {
+    let lower = |part: std::path::Component| part.as_os_str().to_string_lossy().to_lowercase();
+    let mut parts = path.components();
+    folder.components().all(|expected| {
+        parts
+            .next()
+            .is_some_and(|part| lower(part) == lower(expected))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -271,5 +283,15 @@ mod tests {
         let share = describe(Path::new(r"\\server\share\docs"));
         assert_eq!(share.segments[0].label, r"\\server\share");
         assert_eq!(share.segments.len(), 2);
+    }
+
+    #[test]
+    fn containment_compares_whole_names_and_ignores_case() {
+        let inside = |a: &str, b: &str| is_same_or_inside(Path::new(a), Path::new(b));
+        assert!(inside(r"C:\Users\Ana\Été", r"c:\users\ANA"));
+        assert!(inside(r"D:\x", r"D:\"));
+        assert!(inside(r"D:\x", r"D:\x"));
+        assert!(!inside(r"D:\xy", r"D:\x"));
+        assert!(!inside(r"D:\", r"D:\x"));
     }
 }

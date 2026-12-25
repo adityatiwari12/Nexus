@@ -23,6 +23,7 @@ export function makeEntry(id: number, overrides: Partial<Entry> = {}): Entry {
   return {
     id,
     name: `file-${id}.txt`,
+    folder: null,
     kind: "file",
     extension: "txt",
     size: 1024,

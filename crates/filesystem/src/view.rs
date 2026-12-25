@@ -13,6 +13,13 @@ pub fn arrange(entries: &[RawEntry], view: &ViewOptions) -> Vec<u32> {
         .filter(|(_, entry)| filter.is_empty() || entry.sort_name.contains(&filter))
         .map(|(index, _)| index)
         .collect();
+    // Search results are already in order of relevance.
+    if view.sort == SortKey::Relevance {
+        if view.direction == SortDirection::Descending {
+            order.reverse();
+        }
+        return order;
+    }
     order.sort_unstable_by(|&a, &b| {
         compare(&entries[a as usize], &entries[b as usize], view).then(a.cmp(&b))
     });
@@ -26,6 +33,7 @@ fn compare(a: &RawEntry, b: &RawEntry, view: &ViewOptions) -> Ordering {
     };
     let by_name = || natural::compare(&a.sort_name, &b.sort_name);
     let by_key = || match view.sort {
+        SortKey::Relevance => Ordering::Equal,
         SortKey::Name => directed(by_name()),
         SortKey::Modified => match (a.modified_ms, b.modified_ms) {
             (Some(a), Some(b)) => directed(a.cmp(&b)),
@@ -62,6 +70,7 @@ mod tests {
             size,
             modified_ms: modified,
             created: 0,
+            folder: None,
         }
     }
 

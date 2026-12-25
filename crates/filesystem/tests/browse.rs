@@ -2,9 +2,9 @@
 #![cfg(windows)]
 #![expect(clippy::unwrap_used, reason = "panicking is how a test helper fails")]
 
-use std::{fs, os::windows::ffi::OsStringExt, path::Path, process::Command};
+use std::{fs, os::windows::ffi::OsStringExt, path::Path, process::Command, sync::Arc};
 
-use nexus_filesystem::Browser;
+use nexus_filesystem::{Browser, Found};
 use nexus_shared_types::{
     DirectoryPage, EntryIdsRequest, EntryKind, EntryRef, ErrorCode, ListRequest, LocateRequest,
     Location, NexusError, OpenRequest, PageRequest, Selection, SortDirection, SortKey, ViewOptions,
@@ -417,4 +417,91 @@ fn locates_names_in_the_current_order() {
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].index, 1);
     assert_eq!(found[0].id, page.entries[1].id);
+}
+
+fn found(folder: &Path, name: &str, directory: bool) -> Found {
+    Found {
+        folder: Arc::from(folder),
+        name: name.into(),
+        attributes: if directory { 0x10 } else { 0x20 },
+        link: false,
+        size: 1,
+        modified_ms: Some(1),
+        created: 7,
+    }
+}
+
+#[test]
+fn search_results_can_be_sorted_opened_and_selected_like_a_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let sub = dir.path().join("sub");
+    fs::create_dir(&sub).unwrap();
+    fs::write(sub.join("z.txt"), "").unwrap();
+    let browser = Browser::default();
+    let relevance = ViewOptions {
+        sort: SortKey::Relevance,
+        ..VIEW
+    };
+    let page = browser
+        .list_found("s", &relevance, 200, |_| {
+            Ok(vec![
+                found(&sub, "z.txt", false),
+                found(dir.path(), "sub", true),
+                found(dir.path(), "a.txt", false),
+            ])
+        })
+        .unwrap();
+    assert_eq!(
+        names(&page),
+        ["z.txt", "sub", "a.txt"],
+        "as they were found"
+    );
+    assert_eq!(page.entries[0].folder.as_deref(), sub.to_str());
+    let sorted = browser
+        .page(&PageRequest {
+            listing_id: page.listing_id,
+            view: VIEW,
+            offset: 0,
+            page_size: 10,
+        })
+        .unwrap();
+    assert_eq!(names(&sorted), ["sub", "a.txt", "z.txt"]);
+
+    let target = browser
+        .open_target(&open(entry_ref(&page, "z.txt")))
+        .unwrap();
+    assert_eq!(target.path, sub.join("z.txt"));
+    let inside = browser
+        .list(&request(
+            Location::Entry {
+                entry: entry_ref(&page, "sub"),
+            },
+            10,
+        ))
+        .unwrap();
+    assert_eq!(names(&inside), ["z.txt"]);
+
+    // What is inside a selected folder is not acted on a second time.
+    let selection = Selection {
+        listing_id: page.listing_id,
+        entry_ids: page.entries.iter().map(|e| e.id).collect(),
+    };
+    let targets = browser.targets(&selection).unwrap();
+    let paths: Vec<_> = targets.iter().map(|t| t.path.clone()).collect();
+    assert_eq!(paths, [sub, dir.path().join("a.txt")]);
+    assert_eq!(
+        browser.folder(page.listing_id).unwrap_err().code,
+        ErrorCode::Unsupported
+    );
+}
+
+#[test]
+fn a_search_can_be_cancelled_before_it_starts() {
+    let browser = Browser::default();
+    browser.cancel("s");
+    let result = browser.list_found("s", &VIEW, 10, |cancel| {
+        cancel.check()?;
+        Ok(Vec::new())
+    });
+    assert_eq!(result.unwrap_err().code, ErrorCode::Cancelled);
 }

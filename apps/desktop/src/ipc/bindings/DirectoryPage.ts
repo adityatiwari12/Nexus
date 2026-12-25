@@ -2,7 +2,11 @@
 import type { Entry } from "./Entry";
 import type { LocationInfo } from "./LocationInfo";
 
-export type DirectoryPage = { listingId: number, location: LocationInfo, offset: number, 
+export type DirectoryPage = { listingId: number, 
+/**
+ * Search results have no path and no segments.
+ */
+location: LocationInfo, offset: number, 
 /**
  * Entries visible with the requested options.
  */

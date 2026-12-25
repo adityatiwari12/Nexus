@@ -9,7 +9,11 @@ id: number,
 /**
  * For display only; unpaired surrogates are replaced.
  */
-name: string, kind: EntryKind, 
+name: string, 
+/**
+ * The folder a search result is in, for display.
+ */
+folder: string | null, kind: EntryKind, 
 /**
  * Lowercase, without the dot. Empty for folders and extensionless files.
  */

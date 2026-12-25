@@ -1,5 +1,5 @@
 use std::{
-    ffi::OsString,
+    ffi::{OsStr, OsString},
     fs::{self, DirEntry, Metadata},
     io,
     os::windows::fs::MetadataExt,
@@ -44,6 +44,10 @@ pub fn is_directory(attributes: u32) -> bool {
     attributes & ATTRIBUTE_DIRECTORY != 0
 }
 
+pub fn is_hidden(attributes: u32) -> bool {
+    attributes & ATTRIBUTE_HIDDEN != 0
+}
+
 pub fn is_cloud_only(attributes: u32) -> bool {
     attributes & ATTRIBUTES_CLOUD_ONLY != 0
 }
@@ -61,6 +65,8 @@ pub struct RawEntry {
     pub modified_ms: Option<i64>,
     /// Raw creation time, used to notice that a name now means another item.
     pub created: u64,
+    /// The folder a search result is in. Otherwise the listed folder.
+    pub folder: Option<Arc<Path>>,
 }
 
 impl RawEntry {
@@ -69,7 +75,7 @@ impl RawEntry {
     }
 
     pub fn is_hidden(&self) -> bool {
-        self.attributes & ATTRIBUTE_HIDDEN != 0
+        is_hidden(self.attributes)
     }
 
     fn read(entry: &DirEntry) -> io::Result<Self> {
@@ -78,13 +84,7 @@ impl RawEntry {
         let link = entry.file_type()?.is_symlink();
         let name = entry.file_name();
         let attributes = metadata.file_attributes();
-        let extension = if is_directory(attributes) {
-            String::new()
-        } else {
-            Path::new(&name)
-                .extension()
-                .map_or_else(String::new, |e| e.to_string_lossy().to_lowercase())
-        };
+        let extension = extension(&name, attributes);
         Ok(Self {
             sort_name: name.to_string_lossy().to_lowercase(),
             name,
@@ -94,19 +94,38 @@ impl RawEntry {
             size: metadata.file_size(),
             modified_ms: modified_ms(&metadata),
             created: metadata.creation_time(),
+            folder: None,
         })
     }
 }
 
+pub fn extension(name: &OsStr, attributes: u32) -> String {
+    if is_directory(attributes) {
+        return String::new();
+    }
+    Path::new(name)
+        .extension()
+        .map_or_else(String::new, |e| e.to_string_lossy().to_lowercase())
+}
+
 /// Some filesystems report zero when they do not record a time.
 pub fn modified_ms(metadata: &Metadata) -> Option<i64> {
-    let filetime = i64::try_from(metadata.last_write_time()).ok()?;
-    (filetime != 0).then(|| (filetime - UNIX_EPOCH_AS_FILETIME).div_euclid(10_000))
+    ms_from_filetime(i64::try_from(metadata.last_write_time()).ok()?)
+}
+
+pub fn ms_from_filetime(filetime: i64) -> Option<i64> {
+    (filetime != 0).then(|| (filetime.saturating_sub(UNIX_EPOCH_AS_FILETIME)).div_euclid(10_000))
+}
+
+pub fn filetime_from_ms(ms: i64) -> i64 {
+    ms.saturating_mul(10_000)
+        .saturating_add(UNIX_EPOCH_AS_FILETIME)
 }
 
 #[derive(Debug)]
 pub struct Snapshot {
-    pub path: PathBuf,
+    /// Search results come from many folders and have no path of their own.
+    pub path: Option<PathBuf>,
     pub entries: Vec<RawEntry>,
     pub unreadable: u32,
 }
@@ -115,7 +134,7 @@ pub struct Snapshot {
 pub fn scan(path: &Path, cancel: &CancelFlag) -> Result<Snapshot, NexusError> {
     cancel.check()?;
     let mut snapshot = Snapshot {
-        path: path.to_path_buf(),
+        path: Some(path.to_path_buf()),
         entries: Vec::new(),
         unreadable: 0,
     };

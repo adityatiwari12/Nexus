@@ -1,15 +1,16 @@
 use std::{
     collections::{HashMap, HashSet, VecDeque},
+    ffi::OsString,
     fs,
     os::windows::fs::MetadataExt,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
 use nexus_shared_types::{
     DirectoryPage, Entry, EntryIdsRequest, EntryKind, EntryPosition, EntryRef, ErrorCode,
-    ListRequest, LocateRequest, Location, NexusError, OpenRequest, PageRequest, Selection,
-    ViewOptions,
+    ListRequest, LocateRequest, Location, LocationInfo, NexusError, OpenRequest, PageRequest,
+    Selection, ViewOptions,
 };
 
 use crate::{
@@ -43,6 +44,18 @@ pub struct Target {
     pub created: u64,
 }
 
+/// An item that was found without listing its folder.
+#[derive(Clone, Debug)]
+pub struct Found {
+    pub folder: Arc<Path>,
+    pub name: OsString,
+    pub attributes: u32,
+    pub link: bool,
+    pub size: u64,
+    pub modified_ms: Option<i64>,
+    pub created: u64,
+}
+
 struct Listing {
     id: u64,
     snapshot: Snapshot,
@@ -72,7 +85,14 @@ impl Listing {
             .collect();
         DirectoryPage {
             listing_id: self.id,
-            location: path::describe(&self.snapshot.path),
+            location: match &self.snapshot.path {
+                Some(path) => path::describe(path),
+                None => LocationInfo {
+                    path: String::new(),
+                    name: "Search results".to_owned(),
+                    segments: Vec::new(),
+                },
+            },
             offset,
             total: count(order.len()),
             hidden_count: if view.show_hidden { 0 } else { self.hidden },
@@ -112,6 +132,38 @@ impl Browser {
 
         let listing = self.store(result?);
         Ok(listing.page(&request.view, 0, request.page_size))
+    }
+
+    /// Runs a search that can be cancelled like a listing, and keeps what it
+    /// found so that it can be paged, sorted and acted on in the same way.
+    pub fn list_found(
+        &self,
+        request_id: &str,
+        view: &ViewOptions,
+        page_size: u32,
+        search: impl FnOnce(&CancelFlag) -> Result<Vec<Found>, NexusError>,
+    ) -> Result<DirectoryPage, NexusError> {
+        check(view)?;
+        let cancel = self.begin(request_id)?;
+        let result = search(&cancel);
+        lock(&self.state).running.remove(request_id);
+        let entries = result?.into_iter().map(|found| RawEntry {
+            sort_name: found.name.to_string_lossy().to_lowercase(),
+            extension: scan::extension(&found.name, found.attributes),
+            name: found.name,
+            attributes: found.attributes,
+            link: found.link,
+            size: found.size,
+            modified_ms: found.modified_ms,
+            created: found.created,
+            folder: Some(found.folder),
+        });
+        let listing = self.store(Snapshot {
+            path: None,
+            entries: entries.collect(),
+            unreadable: 0,
+        });
+        Ok(listing.page(view, 0, page_size))
     }
 
     /// Returns part of an earlier listing without reading the disk again.
@@ -161,20 +213,39 @@ impl Browser {
 
     /// The exact folder a listing was read from.
     pub fn folder(&self, listing_id: u64) -> Result<PathBuf, NexusError> {
-        Ok(self.listing(listing_id)?.snapshot.path.clone())
+        let path = self.listing(listing_id)?.snapshot.path.clone();
+        path.ok_or_else(|| {
+            NexusError::new(
+                ErrorCode::Unsupported,
+                "Open a folder first. Search results are not a place.",
+            )
+        })
     }
 
     /// Resolves entries to exact paths, each at most once, in display order
-    /// of the identifiers given.
+    /// of the identifiers given. Items inside another given item are left out:
+    /// whatever happens to the folder happens to them.
     pub fn targets(&self, selection: &Selection) -> Result<Vec<Target>, NexusError> {
         let listing = self.listing(selection.listing_id)?;
         let mut seen = HashSet::new();
-        selection
+        let mut targets = selection
             .entry_ids
             .iter()
             .filter(|&&id| seen.insert(id))
             .map(|&id| target(&listing, id))
-            .collect()
+            .collect::<Result<Vec<_>, _>>()?;
+        if listing.snapshot.path.is_none() {
+            let folders: HashSet<PathBuf> = targets
+                .iter()
+                .filter(|target| target.directory)
+                .map(|target| target.path.clone())
+                .collect();
+            targets.retain(|target| {
+                let mut above = target.path.ancestors().skip(1);
+                !above.any(|folder| folders.contains(folder))
+            });
+        }
+        Ok(targets)
     }
 
     pub fn entry_ids(&self, request: &EntryIdsRequest) -> Result<Vec<u32>, NexusError> {
@@ -222,7 +293,8 @@ impl Browser {
         Ok(flag)
     }
 
-    fn resolve(&self, location: &Location) -> Result<PathBuf, NexusError> {
+    /// The folder a location names, without checking that it exists.
+    pub fn resolve(&self, location: &Location) -> Result<PathBuf, NexusError> {
         match location {
             Location::Path { path } => path::parse_user_path(path),
             Location::Entry { entry } => Ok(self.entry_path(*entry)?.0),
@@ -276,8 +348,9 @@ fn target(listing: &Listing, id: u32) -> Result<Target, NexusError> {
              dot or space.",
         ));
     }
+    let folder = raw.folder.as_deref().or(listing.snapshot.path.as_deref());
     Ok(Target {
-        path: listing.snapshot.path.join(&raw.name),
+        path: folder.ok_or_else(stale)?.join(&raw.name),
         directory: raw.is_directory(),
         created: raw.created,
     })
@@ -318,6 +391,7 @@ fn to_entry(id: u32, raw: &RawEntry) -> Entry {
     Entry {
         id,
         name: raw.name.to_string_lossy().into_owned(),
+        folder: raw.folder.as_ref().map(|f| f.display().to_string()),
         kind: if directory {
             EntryKind::Directory
         } else {
