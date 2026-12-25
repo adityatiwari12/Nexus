@@ -76,10 +76,10 @@ Target 1440 × 900, minimum usable 1024 × 640. Test 100/125/150/200% Windows sc
 | Title bar | 40px high; app mark, tabs, new tab, window controls. Drawn by Nexus; dragging, double-click maximize, the Windows system menu (right-click or Alt+Space) and resizing are kept |
 | Left sidebar | 200px expanded; 48px collapsed; resizable 160–296px |
 | Toolbar | 44px; sidebar toggle, back/forward/up, breadcrumb, folder filter, refresh, view options |
-| File commands | New, copy, paste, rename and delete join the toolbar and context menu with Milestone 2; no separate row |
+| File commands | New folder, cut, copy, paste, rename and delete in the toolbar, hidden below 960px, and always in the context menu; no separate row |
 | Main content | flexible; 20px Home gutter, 12px file list gutter |
 | Inspector | optional 300px, resizable 256–440px |
-| Status bar | 26px, hidden on Home; item count, selection, scope, index health and queued operations |
+| Status bar | 26px, hidden on Home; item count, selection, scope and index health. Running operations and results appear in a bar above it |
 | File row | standard 30px; compact 26px; comfortable 38px |
 | Column header | 30px; adjustable, sortable columns. Spare width stays at the end so columns remain close together |
 | Command palette | centered, 640px max width, 90% viewport limit |

@@ -17,6 +17,7 @@ File names and paths are untrusted, and a compromised web view must gain as litt
 - Network drives are listed but not contacted until the user opens them.
 - Error messages do not contain paths, and nothing is logged.
 - `unsafe` code is denied by lint outside `crates/platform-win`, where every block documents why it is sound.
+- Changes to files take listed entries, or the clipboard as the engine reads it. The interface never supplies a source or destination path. [ADR 3](0003-file-operations.md) describes their safeguards.
 
 ## Known limits
 

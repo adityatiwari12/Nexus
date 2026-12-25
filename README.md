@@ -2,7 +2,7 @@
 
 A local-first file explorer for Windows, built with Rust, Tauri 2 and React.
 
-**Status: early development.** Milestone 1 (foundation) is in place: you can browse and open real files. Nexus cannot yet copy, move, rename or delete files, and it has no search. See [the changelog](CHANGELOG.md) for what works and [the development plan](prompt.md) for what comes next.
+**Status: early development.** You can browse, open and organize real files. Nexus has no search across folders yet. See [the changelog](CHANGELOG.md) for what works and [the development plan](prompt.md) for what comes next.
 
 ## What works
 
@@ -12,6 +12,8 @@ A local-first file explorer for Windows, built with Rust, Tauri 2 and React.
 - A filter for the names in the current folder
 - Sorting, resizable columns, hidden items, three row heights, and lists that stay responsive with tens of thousands of files
 - Opening files in their default app, with a confirmation before downloading cloud-only files
+- Copy, move, rename, delete and new folders, for many items at once, with progress and undo. Nothing is overwritten: replaced items go to the Recycle Bin
+- Copy and paste between Nexus, Explorer and other programs
 - Clear messages for missing, denied and disconnected locations
 - Light, dark and system themes
 
@@ -76,6 +78,14 @@ cargo test --workspace
 | Ctrl+B | Show or collapse the sidebar |
 | F5, Ctrl+R | Refresh |
 | Arrows, Page Up, Page Down, Home, End | Move in the file list |
+| Shift or Ctrl with arrows or click, Space | Select several items |
+| Ctrl+A, Esc | Select all, clear selection |
+| Ctrl+C, Ctrl+X, Ctrl+V | Copy, cut, paste |
+| Ctrl+Z | Undo the last change |
+| F2 | Rename |
+| Delete | Move to the Recycle Bin |
+| Shift+Delete | Delete permanently, after confirmation |
+| Ctrl+Shift+N | New folder |
 | Enter | Open |
 | Ctrl+Enter, middle click | Open folder in a new tab |
 | Menu key, Shift+F10 | Context menu |
@@ -89,6 +99,7 @@ cargo test --workspace
 | `apps/desktop/src-tauri` | Tauri shell and commands |
 | `crates/shared-types` | Contracts between engine and interface |
 | `crates/filesystem` | Path validation and directory browsing |
+| `crates/operations` | File operations, their journal and undo |
 | `crates/platform-win` | Windows API adapter, the only crate with `unsafe` code |
 | `docs/adr` | Architecture decisions |
 
