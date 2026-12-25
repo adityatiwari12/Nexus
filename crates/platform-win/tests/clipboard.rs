@@ -21,6 +21,11 @@ fn files_round_trip_and_clear_only_when_unchanged() {
         SetProcessWindowStation(station).unwrap();
         assert_ne!(GetProcessWindowStation().unwrap(), original);
     }
+    // Programs on unnamed stations of one sign-in share a station, so an earlier
+    // test may have left files on it.
+    if let Some(left) = clipboard_files(0).unwrap() {
+        clear_files(0, left.sequence).unwrap();
+    }
     assert_eq!(clipboard_files(0).unwrap(), None);
 
     let paths = vec![PathBuf::from(r"C:\données\a.txt"), PathBuf::from(r"D:\b")];
