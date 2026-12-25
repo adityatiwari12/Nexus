@@ -2,6 +2,7 @@ import { createContext, useContext } from "react";
 import { useStore } from "zustand";
 import type { NexusApi } from "../ipc/client";
 import type { NexusError, Places } from "../ipc/types";
+import type { DownloadsState, DownloadsStore } from "./downloads";
 import type { ExplorerState, ExplorerStore } from "./explorer";
 import type { IndexState, IndexStore } from "./searchIndex";
 import type { OperationsState, OperationsStore } from "./operations";
@@ -62,6 +63,18 @@ export function useIndexStore(): IndexStore {
 
 export function useIndex<T>(selector: (state: IndexState) => T): T {
   return useStore(useIndexStore(), selector);
+}
+
+export const DownloadsContext = createContext<DownloadsStore | null>(null);
+
+export function useDownloadsStore(): DownloadsStore {
+  const store = useContext(DownloadsContext);
+  if (!store) throw new Error("DownloadsContext is missing");
+  return store;
+}
+
+export function useDownloads<T>(selector: (state: DownloadsState) => T): T {
+  return useStore(useDownloadsStore(), selector);
 }
 
 export type PlacesState =

@@ -81,7 +81,7 @@ export function createOperationsStore(api: NexusApi, tabs: TabsStore): Operation
     /** Search results are not a place where something can be put. */
     function currentPlace(): ReadyFolder | null {
       const folder = currentFolder();
-      return folder?.search ? null : folder;
+      return folder?.layout === "folder" ? folder : null;
     }
 
     function report(error: unknown) {

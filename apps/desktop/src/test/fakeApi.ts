@@ -1,11 +1,16 @@
 import type { NexusApi } from "../ipc/client";
 import type {
+  AssignRequest,
   ClipboardRequest,
   ClipboardState,
   ContentChange,
   ContentStatus,
   DeleteRequest,
   DirectoryPage,
+  DownloadRule,
+  DownloadsChange,
+  DownloadsRequest,
+  DownloadsStatus,
   Entry,
   EntryIdsRequest,
   EntryPosition,
@@ -24,6 +29,7 @@ import type {
   PreviewRequest,
   RenameRequest,
   ResolveRequest,
+  RulePreview,
   SearchPage,
   SearchRequest,
 } from "../ipc/types";
@@ -287,6 +293,54 @@ export class FakeApi implements NexusApi {
   }
 
   previewImage = () => Promise.resolve(new ArrayBuffer(4));
+
+  downloadsStatus: DownloadsStatus = {
+    enabled: false,
+    folder: "C:\\Users\\t\\Downloads",
+    problem: null,
+    total: 0,
+    sources: [],
+    proposals: [],
+    waiting: 0,
+    rules: [],
+    browsers: [
+      { name: "Chrome", connected: false },
+      { name: "Edge", connected: false },
+    ],
+    extensionFolder: null,
+    lastReportMs: null,
+    generation: 1,
+  };
+  emitDownloads: (status: DownloadsStatus) => void = () => undefined;
+  downloads: Entry[] = [];
+  downloadRequests: DownloadsRequest[] = [];
+  trials: DownloadRule[] = [];
+  trial: RulePreview = { matches: 0, examples: [] };
+
+  watchDownloads(onStatus: (status: DownloadsStatus) => void): Promise<void> {
+    this.emitDownloads = onStatus;
+    onStatus(this.downloadsStatus);
+    return Promise.resolve();
+  }
+
+  changeDownloads = (change: DownloadsChange) => this.change({ downloads: change }, undefined);
+
+  listDownloads(request: DownloadsRequest): Promise<DirectoryPage> {
+    this.downloadRequests.push(request);
+    const listingId = this.nextId++;
+    const entries = this.downloads.filter(
+      ({ source }) => request.source === null || (source?.label ?? "") === request.source,
+    );
+    this.listings.set(listingId, { path: "", entries });
+    return Promise.resolve(this.slice(listingId, 0, request.pageSize, request.view.filter));
+  }
+
+  assignSource = (request: AssignRequest) => this.change({ assign: request }, undefined);
+
+  previewRule(rule: DownloadRule): Promise<RulePreview> {
+    this.trials.push(rule);
+    return Promise.resolve(this.trial);
+  }
 
   private slice(id: number, offset: number, size: number, filter: string): DirectoryPage {
     const listing = this.listings.get(id);

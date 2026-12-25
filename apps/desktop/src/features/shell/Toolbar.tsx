@@ -19,7 +19,7 @@ import {
 import { Fragment, useEffect, useLayoutEffect, useRef } from "react";
 import { DropdownMenu, dropdownParts } from "../../components/menu";
 import { IconButton } from "../../components/IconButton";
-import { useExplorer, useExplorerStore, useOperations } from "../../state/context";
+import { useDownloads, useExplorer, useExplorerStore, useOperations } from "../../state/context";
 import { lastName, parentPath } from "../../state/explorer";
 import { usePreferences } from "../../state/preferences";
 import { ViewItems } from "../explorer/ViewItems";
@@ -71,7 +71,8 @@ function Breadcrumbs({ edit }: { edit: () => void }) {
   const route = useExplorer((s) => s.history.entries[s.history.index]);
   const folder = useExplorer((s) => s.folder);
   const navigate = useExplorer((s) => s.navigate);
-  const segments = folder?.status === "ready" ? folder.info.segments : null;
+  const segments =
+    folder?.status === "ready" && folder.layout === "folder" ? folder.info.segments : null;
   const trail = useRef<HTMLElement>(null);
 
   // When the path does not fit, the current folder matters more than the root.
@@ -121,9 +122,10 @@ function Breadcrumbs({ edit }: { edit: () => void }) {
             );
           })
         ) : (
-          route?.kind === "folder" && (
-            <span className="truncate px-1.5 font-semibold">{lastName(route.path)}</span>
-          )
+          <span className="truncate px-1.5 font-semibold">
+            {route?.kind === "folder" && lastName(route.path)}
+            {route?.kind === "downloads" && "Sources"}
+          </span>
         )}
       </nav>
       {/* The empty rest of the bar edits the path, as in other browsers. */}
@@ -156,7 +158,7 @@ function FolderFilter() {
         type="text"
         role="searchbox"
         aria-label="Filter this folder"
-        title="Show items in this folder whose name contains this text (Ctrl+F)"
+        title="Show only items here whose name contains this text (Ctrl+F)"
         placeholder="Filter"
         spellCheck={false}
         autoComplete="off"
@@ -194,7 +196,9 @@ function FileCommands() {
   const only = useExplorer((s) => (s.selection.size === 1 ? [...s.selection][0] : undefined));
   const startRename = useExplorer((s) => s.startRename);
   const canPaste = useOperations((s) => s.clipboard !== null);
-  const searching = useExplorer((s) => s.folder?.status === "ready" && s.folder.search !== null);
+  const inFolder = useExplorer(
+    (s) => s.folder?.status === "ready" && s.folder.layout === "folder",
+  );
   const createFolder = useOperations((s) => s.createFolder);
   const copy = useOperations((s) => s.copy);
   const paste = useOperations((s) => s.paste);
@@ -202,7 +206,7 @@ function FileCommands() {
   const none = count === 0;
   return (
     <div className="mr-2 flex shrink-0 items-center gap-0.5 max-[960px]:hidden">
-      {!searching && (
+      {inFolder && (
         <IconButton
           icon={FolderPlus}
           label="New folder"
@@ -224,7 +228,7 @@ function FileCommands() {
         disabled={none}
         onClick={() => void copy(false)}
       />
-      {!searching && (
+      {inFolder && (
         <IconButton
           icon={ClipboardPaste}
           label="Paste"
@@ -266,6 +270,8 @@ export function Toolbar({ editing, setEditing, canToggleSidebar }: Props) {
   const results = useExplorer((s) => s.folder?.status === "ready" && s.folder.total > 0);
   const explorer = useExplorerStore();
   const failed = useExplorer((s) => s.folder?.status === "error");
+  const following = useDownloads((s) => s.status?.enabled ?? false);
+  const showsDownloads = route?.kind === "downloads" && following;
 
   return (
     <div
@@ -327,10 +333,10 @@ export function Toolbar({ editing, setEditing, canToggleSidebar }: Props) {
           className="mr-1"
         />
       )}
-      {(inFolder || (route?.kind === "search" && results)) && (
+      {(inFolder || showsDownloads || (route?.kind === "search" && results)) && (
         <>
-          {inFolder && !failed && <FileCommands />}
-          {inFolder && !failed && <FolderFilter />}
+          {route.kind !== "search" && !failed && <FileCommands />}
+          {route.kind !== "search" && !failed && <FolderFilter />}
           <IconButton
             icon={RotateCw}
             label="Refresh"

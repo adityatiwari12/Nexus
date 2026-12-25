@@ -5,22 +5,25 @@ interface Props {
   /** Escape, or the least destructive answer. */
   onClose: () => void;
   children: ReactNode;
-  /** The first button gets the focus. */
+  /** The first button gets the focus, unless `focus` names something else. */
   actions: ReactNode;
+  /** A selector for what the user came to do. */
+  focus?: string;
 }
 
 /** The browser's own modal dialog: it holds the focus and returns it. */
-export function Dialog({ title, onClose, children, actions }: Props) {
+export function Dialog({ title, onClose, children, actions, focus = "footer button" }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const footer = useRef<HTMLDivElement>(null);
   const titleId = useId();
   useEffect(() => {
     const element = dialog.current;
     element?.showModal();
-    footer.current?.querySelector("button")?.focus();
+    element?.querySelector<HTMLElement>(focus)?.focus();
     return () => {
       element?.close();
     };
+    // Only when the dialog appears.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return (
     <dialog
@@ -36,9 +39,9 @@ export function Dialog({ title, onClose, children, actions }: Props) {
         {title}
       </h2>
       <div className="mt-2 min-h-0 flex-1 overflow-y-auto text-secondary">{children}</div>
-      <div ref={footer} className="mt-5 flex shrink-0 flex-row-reverse flex-wrap gap-2">
+      <footer className="mt-5 flex shrink-0 flex-row-reverse flex-wrap gap-2">
         {actions}
-      </div>
+      </footer>
     </dialog>
   );
 }

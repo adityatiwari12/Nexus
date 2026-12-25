@@ -3,7 +3,7 @@ import { persist } from "zustand/middleware";
 
 export type ThemePreference = "system" | "light" | "dark";
 export type Density = "compact" | "standard" | "comfortable";
-export type Column = "name" | "folder" | "modified" | "type" | "size";
+export type Column = "name" | "folder" | "source" | "modified" | "type" | "size";
 
 export interface SavedSearch {
   text: string;
@@ -20,6 +20,7 @@ export const COLUMN = { min: 72, max: 900 };
 export const COLUMN_WIDTHS: Record<Column, number> = {
   name: 400,
   folder: 260,
+  source: 180,
   modified: 168,
   type: 168,
   size: 88,
@@ -91,6 +92,7 @@ export function readPreferences(stored: unknown): Saved {
     columns: {
       name: width("name"),
       folder: width("folder"),
+      source: width("source"),
       modified: width("modified"),
       type: width("type"),
       size: width("size"),

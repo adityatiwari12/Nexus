@@ -1,9 +1,7 @@
 import { CircleSlash, FolderSearch, Search, SearchX, Star } from "lucide-react";
-import { useEffect, useRef } from "react";
 import {
   type PlacesState,
   useExplorer,
-  useExplorerStore,
   useIndex,
   useIndexStore,
 } from "../../state/context";
@@ -12,13 +10,11 @@ import { sameSearch, usePreferences } from "../../state/preferences";
 import { coverageOf, describeSearch, type IndexState } from "../../state/searchIndex";
 import { FileList } from "../explorer/FileList";
 import { Message } from "../explorer/Message";
+import { useFreshList } from "../explorer/useFreshList";
 import { Chips } from "./Chips";
 import { LocationChoices } from "./LocationChoices";
 
 type SearchRoute = Extract<Route, { kind: "search" }>;
-
-/** Results are looked up again at most this often while files change. */
-const REFRESH_INTERVAL = 1000;
 
 const EXAMPLES = [
   "PDFs from last week",
@@ -30,51 +26,6 @@ const EXAMPLES = [
 /** Changes whenever results could differ. */
 const versionOf = ({ status, content }: IndexState) =>
   `${String(status?.generation)} ${String(content?.generation)}`;
-
-/** Follows changes to the index without disturbing what the user is doing. */
-function useFreshResults(text: string) {
-  const explorer = useExplorerStore();
-  const index = useIndexStore();
-  useEffect(() => {
-    if (!text.trim()) return;
-    let timer: number | undefined;
-    let seen = versionOf(index.getState());
-    let refreshed = -Infinity;
-    const refresh = () => {
-      timer = undefined;
-      const { renamingId, refresh: again, folder } = explorer.getState();
-      const busy =
-        folder?.status === "loading" ||
-        renamingId !== null ||
-        document.querySelector("[role=menu], dialog[open]");
-      if (busy) {
-        timer = window.setTimeout(refresh, REFRESH_INTERVAL);
-        return;
-      }
-      refreshed = performance.now();
-      void again();
-    };
-    const unsubscribe = index.subscribe((state) => {
-      if (versionOf(state) === seen) return;
-      seen = versionOf(state);
-      // One change shows at once; many in a row show together.
-      const wait = refreshed + REFRESH_INTERVAL - performance.now();
-      timer ??= window.setTimeout(refresh, Math.max(0, wait));
-    });
-    return () => {
-      unsubscribe();
-      window.clearTimeout(timer);
-    };
-  }, [explorer, index, text]);
-  // A tab may have been out of view while files changed.
-  const returned = useRef(false);
-  useEffect(() => {
-    if (returned.current) return;
-    returned.current = true;
-    const { folder, refresh } = explorer.getState();
-    if (folder?.status === "ready") void refresh();
-  }, [explorer]);
-}
 
 function SaveButton({ text, scope }: { text: string; scope: string | null }) {
   const saved = usePreferences((s) =>
@@ -251,7 +202,7 @@ function Results({ route, showLocations }: Props) {
 export function SearchView({ route, places, showLocations }: Props & { places: PlacesState }) {
   const status = useIndex((s) => s.status);
   const { text, scope } = route;
-  useFreshResults(text);
+  useFreshList(useIndexStore(), versionOf, text.trim() !== "");
   if (status?.loaded && status.roots.length === 0) {
     return (
       <main className="min-h-0 flex-1 overflow-y-auto">

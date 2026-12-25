@@ -1,5 +1,5 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ArrowDown, ArrowUp, Cloud, CornerUpRight } from "lucide-react";
+import { ArrowDown, ArrowUp, BadgeCheck, Cloud, CornerUpRight } from "lucide-react";
 import {
   type CSSProperties,
   type KeyboardEvent,
@@ -13,7 +13,7 @@ import {
 import { FileIcon } from "../../components/FileIcon";
 import { ContextMenu, contextParts as Menu } from "../../components/menu";
 import { ResizeHandle } from "../../components/ResizeHandle";
-import type { Entry, SortKey } from "../../ipc/types";
+import type { Entry, FileSource, Selection, SortKey } from "../../ipc/types";
 import { categoryOf, formatDate, formatSize, typeLabel } from "../../lib/format";
 import {
   useExplorer,
@@ -22,10 +22,12 @@ import {
   useOperations,
   useTabs,
 } from "../../state/context";
+import { describeSource } from "../../state/downloads";
 import { coverageOf } from "../../state/searchIndex";
+import { SourceDialog } from "../downloads/SourceDialog";
 import { markMatches, startAtMatch } from "../search/text";
 import { useExcerpts } from "../search/useExcerpts";
-import { entryAt, pathOf, type ReadyFolder, routeTo } from "../../state/explorer";
+import { entryAt, type Layout, pathOf, type ReadyFolder, routeTo } from "../../state/explorer";
 import {
   COLUMN,
   COLUMN_WIDTHS,
@@ -41,27 +43,42 @@ import { ViewItems } from "./ViewItems";
 
 const HEADER_HEIGHT = 30;
 /** Columns shrink before the window scrolls; spare width stays at the end. */
-const GRID =
-  "grid grid-cols-[minmax(min(150px,var(--column-name)),var(--column-name))_minmax(min(150px,var(--column-modified)),var(--column-modified))_minmax(72px,var(--column-type))_minmax(72px,var(--column-size))_1fr] items-center";
-/** Search results also say where they are. */
-const SEARCH_GRID =
-  "grid grid-cols-[minmax(min(150px,var(--column-name)),var(--column-name))_minmax(min(100px,var(--column-folder)),var(--column-folder))_minmax(min(90px,var(--column-modified)),var(--column-modified))_minmax(64px,var(--column-type))_minmax(72px,var(--column-size))_1fr] items-center";
+const GRIDS: Record<Layout, string> = {
+  folder:
+    "grid grid-cols-[minmax(min(150px,var(--column-name)),var(--column-name))_minmax(min(150px,var(--column-modified)),var(--column-modified))_minmax(72px,var(--column-type))_minmax(72px,var(--column-size))_1fr] items-center",
+  search:
+    "grid grid-cols-[minmax(min(150px,var(--column-name)),var(--column-name))_minmax(min(100px,var(--column-folder)),var(--column-folder))_minmax(min(90px,var(--column-modified)),var(--column-modified))_minmax(64px,var(--column-type))_minmax(72px,var(--column-size))_1fr] items-center",
+  downloads:
+    "grid grid-cols-[minmax(min(150px,var(--column-name)),var(--column-name))_minmax(min(100px,var(--column-source)),var(--column-source))_minmax(min(90px,var(--column-modified)),var(--column-modified))_minmax(64px,var(--column-type))_minmax(72px,var(--column-size))_1fr] items-center",
+};
 const CELL = "min-w-0 truncate px-2 text-meta text-secondary";
 
-const COLUMNS: { key: Column & SortKey; label: string }[] = [
+interface ColumnInfo {
+  key: Column;
+  label: string;
+}
+
+const COMMON_COLUMNS: ColumnInfo[] = [
   { key: "name", label: "Name" },
   { key: "modified", label: "Date modified" },
   { key: "type", label: "Type" },
   { key: "size", label: "Size" },
 ];
 
-const [NAME_COLUMN, ...DETAIL_COLUMNS] = COLUMNS;
-/** The engine does not sort by folder. */
-const SEARCH_COLUMNS: { key: Column; label: string }[] = [
-  ...(NAME_COLUMN ? [NAME_COLUMN] : []),
-  { key: "folder", label: "Folder" },
-  ...DETAIL_COLUMNS,
-];
+const COLUMNS: Record<Layout, ColumnInfo[]> = {
+  folder: COMMON_COLUMNS,
+  search: COMMON_COLUMNS.toSpliced(1, 0, { key: "folder", label: "Folder" }),
+  downloads: COMMON_COLUMNS.toSpliced(1, 0, { key: "source", label: "Source" }),
+};
+
+/** The engine sorts by what it lists for every folder. */
+const sortKeyOf = (column: Column): SortKey | null =>
+  column === "folder" || column === "source" ? null : column;
+
+const LABELS: Partial<Record<Layout, string>> = {
+  search: "Search results",
+  downloads: "Downloads",
+};
 
 interface RowProps {
   index: number;
@@ -72,6 +89,7 @@ interface RowProps {
   active: boolean;
   cut: boolean;
   renaming: boolean;
+  layout: Layout;
   /** Text to point out in the name, or null outside of a search. */
   terms: readonly string[] | null;
   /** The passage that matches, when the name does not. */
@@ -102,9 +120,27 @@ function FolderCell({ path }: { path: string }) {
   );
 }
 
+function SourceCell({ source }: { source: FileSource | null }) {
+  const { text, reason } = describeSource(source);
+  return (
+    <div role="gridcell" title={reason} className={`${CELL} flex items-center gap-1.5`}>
+      <span className={`truncate ${source ? "" : "text-muted"}`}>{text}</span>
+      {source?.confidence === "confirmed" && (
+        <BadgeCheck
+          size={13}
+          role="img"
+          aria-label="Reported by your browser"
+          className="shrink-0 text-accent"
+        />
+      )}
+    </div>
+  );
+}
+
 /** Has no handlers: the list listens once for all rows. */
 const Row = memo(function Row(props: RowProps) {
-  const { index, entry, top, height, selected, active, cut, renaming, terms, excerpt } = props;
+  const { index, entry, top, height, selected, active, cut, renaming, layout, terms, excerpt } =
+    props;
   return (
     <div
       role="row"
@@ -112,7 +148,7 @@ const Row = memo(function Row(props: RowProps) {
       data-index={index}
       aria-rowindex={index + 2}
       aria-selected={selected}
-      className={`absolute inset-x-2 rounded-row ${terms ? SEARCH_GRID : GRID} ${
+      className={`absolute inset-x-2 rounded-row ${GRIDS[layout]} ${
         selected ? "bg-selected-inactive group-focus/list:bg-selected" : "hover:bg-hover"
       } ${active ? "outline-offset-[-1px] outline-focus group-focus-visible/list:outline" : ""}`}
       style={{ height, top }}
@@ -149,7 +185,8 @@ const Row = memo(function Row(props: RowProps) {
               />
             )}
           </div>
-          {terms && <FolderCell path={entry.folder ?? ""} />}
+          {layout === "search" && <FolderCell path={entry.folder ?? ""} />}
+          {layout === "downloads" && <SourceCell source={entry.source} />}
           <div role="gridcell" className={CELL}>
             {formatDate(entry.modifiedMs)}
           </div>
@@ -170,11 +207,12 @@ const Row = memo(function Row(props: RowProps) {
 });
 
 interface HeaderProps {
-  column: (typeof SEARCH_COLUMNS)[number];
+  column: ColumnInfo;
   onPreview: (width: number) => void;
 }
 
 function ColumnHeader({ column: { key, label }, onPreview }: HeaderProps) {
+  const sort = sortKeyOf(key);
   const sorted = useExplorer((s) => (s.view.sort === key ? s.view.direction : null));
   const sortBy = useExplorer((s) => s.sortBy);
   const width = usePreferences((s) => s.columns[key]);
@@ -184,9 +222,9 @@ function ColumnHeader({ column: { key, label }, onPreview }: HeaderProps) {
     <div role="columnheader" aria-sort={sorted ?? "none"} className="relative min-w-0">
       <button
         type="button"
-        disabled={key === "folder"}
+        disabled={sort === null}
         onClick={() => {
-          if (key !== "folder") void sortBy(key);
+          if (sort) void sortBy(sort);
         }}
         className={`flex h-[26px] w-full min-w-0 items-center gap-1 rounded-row px-2 text-meta enabled:hover:bg-hover ${
           sorted ? "text-primary" : "text-muted"
@@ -220,15 +258,29 @@ interface EntryMenuProps {
   folder: ReadyFolder;
   entry: Entry;
   onPreview: () => void;
+  onSetSource: () => void;
 }
 
-function EntryMenu({ folder, entry, onPreview }: EntryMenuProps) {
+function EntryMenu({ folder, entry, onPreview, onSetSource }: EntryMenuProps) {
   const several = useExplorer((s) => s.selection.size > 1);
   const activate = useExplorer((s) => s.activate);
   const openInBackground = useTabs((s) => s.openInBackground);
   const showInFolder = useExplorer((s) => s.showInFolder);
   // These act on the clicked item, so they would mislead for a selection.
-  if (several) return <SelectionItems menu={Menu} />;
+  const setSource = folder.layout === "downloads" && (
+    <>
+      <Menu.Item onSelect={onSetSource}>Set source…</Menu.Item>
+      <Menu.Separator />
+    </>
+  );
+  if (several) {
+    return (
+      <>
+        {setSource}
+        <SelectionItems menu={Menu} />
+      </>
+    );
+  }
   return (
     <>
       <Menu.Item shortcut="Enter" onSelect={() => void activate(entry)}>
@@ -254,6 +306,7 @@ function EntryMenu({ folder, entry, onPreview }: EntryMenuProps) {
       )}
       {entry.kind === "directory" && !entry.link && <SearchItems path={pathOf(folder, entry)} />}
       <Menu.Separator />
+      {setSource}
       <SelectionItems menu={Menu} />
       <Menu.Separator />
       <Menu.Item
@@ -303,11 +356,11 @@ function SearchItems({ path }: { path: string }) {
 
 export function FolderMenu({ folder }: { folder: ReadyFolder }) {
   const refresh = useExplorer((s) => s.refresh);
-  if (folder.search) {
+  if (folder.layout !== "folder") {
     return (
       <>
         <Menu.Item shortcut="F5" onSelect={() => void refresh()}>
-          Search again
+          {folder.search ? "Search again" : "Refresh"}
         </Menu.Item>
         <Menu.Separator />
         <ViewItems menu={Menu} />
@@ -352,6 +405,7 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
   const scroller = useRef<HTMLDivElement>(null);
   const [menuEntry, setMenuEntry] = useState<Entry | null>(null);
   const [previewing, setPreviewing] = useState(false);
+  const [sourcing, setSourcing] = useState<{ selection: Selection; initial: string } | null>(null);
   // Returning to a tab restores its place in the list.
   const [restored] = useState(() => {
     const { viewport } = store.getState();
@@ -526,15 +580,16 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
 
   useEffect(() => {
     const list = scroller.current;
-    if (!previewing) return;
+    if (!previewing && !sourcing) return;
     // The list can't take the focus before the dialog is gone.
     return () => {
       list?.focus();
     };
-  }, [previewing]);
+  }, [previewing, sourcing]);
 
   const terms = folder.search?.terms ?? null;
-  const columns = terms ? SEARCH_COLUMNS : COLUMNS;
+  const { layout } = folder;
+  const columns = COLUMNS[layout];
   const columnStyle = Object.fromEntries(
     columns.map(({ key }) => [`--column-${key}`, `${widths[key]}px`]),
   ) as CSSProperties;
@@ -546,7 +601,7 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
           ref={scroller}
           id={FILE_LIST_ID}
           role="grid"
-          aria-label={folder.search ? "Search results" : `Files in ${folder.info.name}`}
+          aria-label={LABELS[layout] ?? `Files in ${folder.info.name}`}
           aria-rowcount={folder.total + 1}
           aria-colcount={columns.length}
           aria-multiselectable
@@ -591,7 +646,7 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
           <div
             role="row"
             aria-rowindex={1}
-            className={`sticky top-0 z-10 h-[30px] border-b border-border bg-surface px-2 ${terms ? SEARCH_GRID : GRID}`}
+            className={`sticky top-0 z-10 h-[30px] border-b border-border bg-surface px-2 ${GRIDS[layout]}`}
           >
             {columns.map((column) => (
               <ColumnHeader
@@ -616,6 +671,7 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
                   selected={entry !== undefined && selection.has(entry.id)}
                   active={row.index === active}
                   cut={entry !== undefined && (cut?.has(entry.id) ?? false)}
+                  layout={layout}
                   terms={terms}
                   excerpt={entry && excerpts.get(entry.id)}
                   renaming={entry !== undefined && entry.id === renamingId}
@@ -633,6 +689,12 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
           onPreview={() => {
             setPreviewing(true);
           }}
+          onSetSource={() => {
+            setSourcing({
+              selection: { listingId: folder.listingId, entryIds: [...selection] },
+              initial: menuEntry.source?.label ?? "",
+            });
+          }}
         />
       ) : (
         <FolderMenu folder={folder} />
@@ -645,6 +707,14 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
   return (
     <>
       {list}
+      {sourcing && (
+        <SourceDialog
+          {...sourcing}
+          close={() => {
+            setSourcing(null);
+          }}
+        />
+      )}
       {previewing && (
         <QuickLook
           listingId={folder.listingId}

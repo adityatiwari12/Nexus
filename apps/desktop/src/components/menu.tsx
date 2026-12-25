@@ -3,7 +3,7 @@ import { ContextMenu as Context, DropdownMenu as Dropdown } from "radix-ui";
 import type { ComponentProps, ReactNode } from "react";
 
 const PANEL =
-  "z-50 min-w-48 rounded-panel border border-border-strong bg-raised p-1 text-primary shadow-menu outline-none";
+  "z-50 min-w-48 rounded-panel border border-border-strong bg-raised p-1 text-primary shadow-menu outline-none max-h-[min(480px,calc(100vh-16px))] overflow-y-auto";
 const ITEM =
   "relative flex h-(--menu-item-height) items-center gap-2 rounded-control pr-3 pl-7 outline-none data-[highlighted]:bg-pressed data-[disabled]:opacity-40";
 

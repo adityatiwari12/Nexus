@@ -95,7 +95,7 @@ export function LocationChoices({ places, first }: { places: PlacesState; first:
           onChange={(event) => {
             setTyped(event.target.value);
           }}
-          className="h-7 min-w-0 flex-1 rounded-control bg-field px-2.5 text-primary select-text placeholder:text-muted"
+          className="field min-w-0 flex-1"
         />
         <button
           type="submit"

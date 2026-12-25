@@ -1,4 +1,4 @@
-import { House, Plus, Search, X } from "lucide-react";
+import { House, Inbox, Plus, Search, X } from "lucide-react";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { useStore } from "zustand";
 import { FileIcon } from "../../components/FileIcon";
@@ -6,12 +6,14 @@ import { IconButton } from "../../components/IconButton";
 import { Mark } from "../../components/Mark";
 import type { WindowApi } from "../../ipc/window";
 import { useTabs } from "../../state/context";
+import { sourceName } from "../../state/downloads";
 import { type ExplorerState, lastName } from "../../state/explorer";
 import type { Tab } from "../../state/tabs";
 
 function titleOf({ history, folder }: ExplorerState): string {
   const route = history.entries[history.index];
   if (route?.kind === "search") return route.text.trim() || "Search";
+  if (route?.kind === "downloads") return route.source === null ? "Sources" : sourceName(route.source);
   if (route?.kind !== "folder") return "Home";
   if (folder?.status === "ready") return folder.info.name;
   return lastName(route.path);
@@ -20,7 +22,7 @@ function titleOf({ history, folder }: ExplorerState): string {
 function TabButton({ tab, active, onClose }: { tab: Tab; active: boolean; onClose: () => void }) {
   const title = useStore(tab.explorer, titleOf);
   const kind = useStore(tab.explorer, ({ history }) => history.entries[history.index]?.kind);
-  const Icon = kind === "search" ? Search : House;
+  const Icon = kind === "search" ? Search : kind === "downloads" ? Inbox : House;
   const activate = useTabs((s) => s.activate);
   const element = useRef<HTMLDivElement>(null);
 

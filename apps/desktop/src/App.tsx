@@ -1,4 +1,5 @@
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useState } from "react";
+import { DownloadsView } from "./features/downloads/DownloadsView";
 import { Explorer } from "./features/explorer/Explorer";
 import { FILE_LIST_ID, focusFolderFilter } from "./features/explorer/focus";
 import { Home } from "./features/home/Home";
@@ -17,17 +18,21 @@ import { toNexusError, type NexusApi } from "./ipc/client";
 import type { WindowApi } from "./ipc/window";
 import {
   ApiContext,
+  DownloadsContext,
   ExplorerContext,
   IndexContext,
   OperationsContext,
   type PlacesState,
   TabsContext,
+  useDownloads,
+  useDownloadsStore,
   useExplorer,
   useIndexStore,
   useOperationsStore,
   useTabs,
   useTabsStore,
 } from "./state/context";
+import { createDownloadsStore } from "./state/downloads";
 import { createOperationsStore } from "./state/operations";
 import { usePreferences } from "./state/preferences";
 import { createIndexStore } from "./state/searchIndex";
@@ -176,12 +181,14 @@ function useFileOperations() {
   }, [operations]);
 }
 
-/** Keeps the state of the search index up to date. */
-function useSearchIndex() {
+/** Keeps the state of the search index and of downloads up to date. */
+function useEngineState() {
   const index = useIndexStore();
+  const downloads = useDownloadsStore();
   useEffect(() => {
     void index.getState().watch();
-  }, [index]);
+    void downloads.getState().watch();
+  }, [index, downloads]);
 }
 
 function Shell({ api, host }: { api: NexusApi; host: WindowApi }) {
@@ -200,6 +207,7 @@ function Shell({ api, host }: { api: NexusApi; host: WindowApi }) {
   const [places, retryPlaces] = usePlaces(api);
   const folder = useExplorer((s) => s.folder);
   const route = useExplorer((s) => s.history.entries[s.history.index]);
+  const following = useDownloads((s) => s.status?.enabled ?? false);
   const narrow = useMediaQuery("(max-width: 720px)");
   const collapsed = usePreferences((s) => s.sidebarCollapsed) || narrow;
   const sidebarWidth = usePreferences((s) => s.sidebarWidth);
@@ -212,7 +220,7 @@ function Shell({ api, host }: { api: NexusApi; host: WindowApi }) {
     setShowingLocations(true);
   }, []);
   useTheme();
-  useSearchIndex();
+  useEngineState();
   useFileOperations();
   useShortcuts(host, editAddress, closeTab);
   return (
@@ -236,11 +244,13 @@ function Shell({ api, host }: { api: NexusApi; host: WindowApi }) {
           />
           {route?.kind === "search" ? (
             <SearchView
-              key={activeId}
+              key={`search ${activeId}`}
               route={route}
               places={places}
               showLocations={showLocations}
             />
+          ) : route?.kind === "downloads" ? (
+            <DownloadsView key={`downloads ${activeId}`} source={route.source} />
           ) : folder ? (
             <Explorer folder={folder} />
           ) : (
@@ -248,7 +258,9 @@ function Shell({ api, host }: { api: NexusApi; host: WindowApi }) {
           )}
           <NoticeBar />
           <OperationBar showDetails={showActivity} />
-          {route?.kind !== "home" && <StatusBar showLocations={showLocations} />}
+          {route?.kind !== "home" && (route?.kind !== "downloads" || following) && (
+            <StatusBar showLocations={showLocations} />
+          )}
         </div>
       </div>
       <OperationDialogs />
@@ -281,14 +293,17 @@ export function App({ api, host }: { api: NexusApi; host: WindowApi }) {
   const [tabs] = useState(() => createTabsStore(api));
   const [operations] = useState(() => createOperationsStore(api, tabs));
   const [index] = useState(() => createIndexStore(api));
+  const [downloads] = useState(() => createDownloadsStore(api));
   return (
     <ApiContext value={api}>
       <TabsContext value={tabs}>
         <OperationsContext value={operations}>
           <IndexContext value={index}>
-            <ActiveTab>
-              <Shell api={api} host={host} />
-            </ActiveTab>
+            <DownloadsContext value={downloads}>
+              <ActiveTab>
+                <Shell api={api} host={host} />
+              </ActiveTab>
+            </DownloadsContext>
           </IndexContext>
         </OperationsContext>
       </TabsContext>

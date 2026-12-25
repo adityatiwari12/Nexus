@@ -1,11 +1,16 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type {
+  AssignRequest,
   ClipboardRequest,
   ClipboardState,
   ContentChange,
   ContentStatus,
   DeleteRequest,
   DirectoryPage,
+  DownloadRule,
+  DownloadsChange,
+  DownloadsRequest,
+  DownloadsStatus,
   EntryIdsRequest,
   EntryPosition,
   ExcerptsRequest,
@@ -24,6 +29,7 @@ import type {
   PreviewRequest,
   RenameRequest,
   ResolveRequest,
+  RulePreview,
   SearchPage,
   SearchRequest,
 } from "./types";
@@ -64,6 +70,13 @@ export interface NexusApi {
   excerpts(request: ExcerptsRequest): Promise<(string | null)[]>;
   preview(request: PreviewRequest): Promise<Preview>;
   previewImage(request: PreviewRequest): Promise<ArrayBuffer>;
+  /** Like `watchIndex`, for the followed downloads. */
+  watchDownloads(onStatus: (status: DownloadsStatus) => void): Promise<void>;
+  changeDownloads(change: DownloadsChange): Promise<void>;
+  listDownloads(request: DownloadsRequest): Promise<DirectoryPage>;
+  assignSource(request: AssignRequest): Promise<void>;
+  /** What a rule would do now. Moves nothing. */
+  previewRule(rule: DownloadRule): Promise<RulePreview>;
 }
 
 export const tauriApi: NexusApi = {
@@ -96,6 +109,11 @@ export const tauriApi: NexusApi = {
   excerpts: (request) => invoke("excerpts", { request }),
   preview: (request) => invoke("preview", { request }),
   previewImage: (request) => invoke("preview_image", { request }),
+  watchDownloads: (onStatus) => invoke("watch_downloads", { events: new Channel(onStatus) }),
+  changeDownloads: (change) => invoke("change_downloads", { change }),
+  listDownloads: (request) => invoke("list_downloads", { request }),
+  assignSource: (request) => invoke("assign_source", { request }),
+  previewRule: (rule) => invoke("preview_rule", { rule }),
 };
 
 export function toNexusError(error: unknown): NexusError {

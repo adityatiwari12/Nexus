@@ -21,7 +21,7 @@ export function ViewItems({ menu: Menu }: { menu: MenuParts }) {
   const view = useExplorer((s) => s.view);
   const setSort = useExplorer((s) => s.setSort);
   const toggleHidden = useExplorer((s) => s.toggleHidden);
-  const searching = useExplorer((s) => s.folder?.status === "ready" && s.folder.search !== null);
+  const layout = useExplorer((s) => (s.folder?.status === "ready" ? s.folder.layout : "folder"));
   const density = usePreferences((s) => s.density);
   const setDensity = usePreferences((s) => s.setDensity);
   return (
@@ -29,7 +29,7 @@ export function ViewItems({ menu: Menu }: { menu: MenuParts }) {
       <Menu.Choices
         title="Sort by"
         value={view.sort}
-        options={searching ? [{ value: "relevance", label: "Best match" }, ...SORTS] : SORTS}
+        options={layout === "search" ? [{ value: "relevance", label: "Best match" }, ...SORTS] : SORTS}
         onChange={(sort) => void setSort(sort, view.direction)}
       />
       <Menu.Separator />
@@ -43,7 +43,7 @@ export function ViewItems({ menu: Menu }: { menu: MenuParts }) {
       </Menu.Checkbox>
       <Menu.Separator />
       <Menu.Choices title="Row height" value={density} options={DENSITIES} onChange={setDensity} />
-      {!searching && (
+      {layout === "folder" && (
         <>
           <Menu.Separator />
           <Menu.Checkbox checked={view.showHidden} onCheckedChange={() => void toggleHidden()}>
