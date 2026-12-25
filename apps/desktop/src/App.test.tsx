@@ -237,4 +237,53 @@ describe("App", () => {
     const paste = await screen.findByRole("menuitem", { name: /Paste/ });
     expect(paste.getAttribute("aria-disabled")).toBe("true");
   });
+
+  it("shows files in Quick Look and follows the arrow keys", async () => {
+    api.previews.set(1, { kind: "text", text: "<b>first</b>", truncated: false, plain: false });
+    api.previews.set(2, { kind: "none", reason: "This file is empty." });
+    const user = await openDownloads();
+    await user.click(await screen.findByText("<img src=x onerror=alert(1)>.txt"));
+    await user.keyboard(" ");
+    const dialog = await screen.findByRole("dialog", { name: "<img src=x onerror=alert(1)>.txt" });
+    expect(await within(dialog).findByText("<b>first</b>")).toBeTruthy();
+    await user.keyboard("{ArrowDown}");
+    expect(await screen.findByRole("dialog", { name: "file-2.txt" })).toBe(dialog);
+    expect(await within(dialog).findByText("This file is empty.")).toBeTruthy();
+    // A folder has nothing to read, and a refusal is explained.
+    await user.keyboard("{ArrowUp}{ArrowUp}");
+    expect(await within(dialog).findByText(/Open the folder/)).toBeTruthy();
+    await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}");
+    expect(await within(dialog).findByText("Windows denied access.")).toBeTruthy();
+    expect(api.previewed).toEqual([1, 2, 3]);
+    await user.keyboard(" ");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("row", { selected: true }).textContent).toContain("file-3.txt");
+    expect(document.activeElement).toBe(screen.getByRole("grid"));
+    expect(api.opened).toEqual([]);
+  });
+
+  it("opens the file that Quick Look shows with Enter", async () => {
+    const user = await openDownloads();
+    await user.click(await screen.findByText("file-2.txt"));
+    await user.keyboard(" {Enter}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(api.opened).toEqual([{ entryId: 2, allowHydration: false }]);
+  });
+
+  it("never reads a file that is stored online for a preview", async () => {
+    api.folders.set(downloads, [makeEntry(1, { cloudOnly: true })]);
+    const user = await openDownloads();
+    await user.click(await screen.findByText("file-1.txt"));
+    await user.keyboard(" ");
+    expect(await screen.findByText(/stored online only/)).toBeTruthy();
+    expect(api.previewed).toEqual([]);
+  });
+
+  it("adds single items with Ctrl+Space", async () => {
+    const user = await openDownloads();
+    await user.click(await screen.findByText("file-2.txt"));
+    await user.keyboard("{Control>}{ArrowDown}{ArrowDown} {/Control}");
+    expect(screen.getAllByRole("row", { selected: true })).toHaveLength(2);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
 });

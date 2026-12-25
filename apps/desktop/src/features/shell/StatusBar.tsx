@@ -2,7 +2,7 @@ import { formatDate, formatSize } from "../../lib/format";
 import type { Entry } from "../../ipc/types";
 import { useExplorer, useIndex } from "../../state/context";
 import type { ExplorerState } from "../../state/explorer";
-import { describeIndex } from "../../state/searchIndex";
+import { describeSearch } from "../../state/searchIndex";
 
 const count = (n: number, one: string, many: string) =>
   `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
@@ -51,7 +51,7 @@ function omissions({ folder }: ExplorerState): string {
 }
 
 function IndexButton({ showLocations }: { showLocations: () => void }) {
-  const text = useIndex((s) => describeIndex(s.status));
+  const text = useIndex(describeSearch);
   return (
     <button
       type="button"

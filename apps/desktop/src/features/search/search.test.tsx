@@ -257,4 +257,52 @@ describe("search", () => {
     await user.click(within(dialog).getByRole("button", { name: `Remove ${downloads}` }));
     expect(api.changes).toEqual([{ index: { kind: "remove", path: downloads } }]);
   });
+
+  it("shows the passage of results that were found by their text", async () => {
+    api.found.entries.push(makeEntry(2, { name: "notes.docx", folder: "D:\\", inText: true }));
+    api.passages.set(2, "the yearly report is due");
+    await openSearch("report");
+    const passage = await screen.findByTitle("the yearly report is due");
+    expect(within(passage).getByText("report").tagName).toBe("MARK");
+    for (const request of api.excerptRequests) expect(request.entryIds).toEqual([2]);
+  });
+
+  it("searches again when more documents were read", async () => {
+    await openSearch("report");
+    const before = api.searches.length;
+    act(() => {
+      api.emitContent({ ...api.contentStatus, enabled: true, generation: 2 });
+    });
+    await waitFor(() => {
+      expect(api.searches.length).toBeGreaterThan(before);
+    });
+  });
+
+  it("reads documents only after the user turned that on", async () => {
+    api.found = { entries: [] };
+    const { user, input } = await openSearch();
+    await user.type(input, "zzz");
+    await user.click(await screen.findByRole("button", { name: "Search text in documents" }));
+    const dialog = screen.getByRole("dialog", { name: "Searchable places" });
+    const option = within(dialog).getByRole("checkbox", { name: /text of documents/ });
+    expect(option).toHaveProperty("checked", false);
+    await user.click(option);
+    expect(api.changes).toEqual([{ content: "enable" }]);
+    act(() => {
+      api.emitContent({
+        ...api.contentStatus,
+        enabled: true,
+        documents: 12,
+        unread: { encrypted: 1, damaged: 0, tooLarge: 0, noText: 3 },
+      });
+    });
+    expect(within(dialog).getByText("12 documents read")).toBeTruthy();
+    expect(
+      within(dialog).getByText(
+        "Found by name only: 3 without text, such as scans, 1 with a password",
+      ),
+    ).toBeTruthy();
+    await user.click(option);
+    expect(api.changes.at(-1)).toEqual({ content: "disable" });
+  });
 });

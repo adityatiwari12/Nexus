@@ -11,9 +11,22 @@ export function replaceWords(
     .join(" ");
 }
 
+/** Characters worth showing before a match. */
+const CONTEXT = 12;
+
 export interface Part {
   text: string;
   match: boolean;
+}
+
+/** Shortens the part before the first match, so that narrow columns show it. */
+export function startAtMatch(excerpt: string, terms: readonly string[]): string {
+  const lower = excerpt.toLowerCase();
+  const found = terms.map((term) => lower.indexOf(term)).filter((at) => at >= 0);
+  const match = Math.min(...found);
+  if (found.length === 0 || lower.length !== excerpt.length || match <= CONTEXT) return excerpt;
+  const space = excerpt.indexOf(" ", match - CONTEXT);
+  return `…${excerpt.slice(space >= 0 && space < match ? space + 1 : match)}`;
 }
 
 /** Splits a name into the parts that match and the parts between them. */

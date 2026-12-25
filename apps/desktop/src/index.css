@@ -32,6 +32,8 @@
   --font-small: "Segoe UI Variable Small", "Segoe UI", sans-serif;
   --font-display: "Segoe UI Variable Display", "Segoe UI", sans-serif;
 
+  --font-mono: "Cascadia Mono", Consolas, monospace;
+
   --radius-*: initial;
   --radius-row: 4px;
   --radius-control: 6px;

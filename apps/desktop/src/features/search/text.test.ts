@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { markMatches, replaceWords } from "./text";
+import { markMatches, replaceWords, startAtMatch } from "./text";
 
 describe("replaceWords", () => {
   const text = "red  pdf from today, big";
@@ -24,5 +24,14 @@ describe("markMatches", () => {
   });
   it("marks nothing when lowercase text has other positions", () => {
     expect(marked("İstanbul report", ["report"])).toBe("İstanbul report");
+  });
+});
+
+describe("startAtMatch", () => {
+  it("keeps the match in sight without splitting words", () => {
+    const text = "The tenant may keep one bicycle in the shed";
+    expect(startAtMatch(text, ["bicycle"])).toBe("…keep one bicycle in the shed");
+    expect(startAtMatch(text, ["tenant", "bicycle"])).toBe(text);
+    expect(startAtMatch(text, ["missing"])).toBe(text);
   });
 });

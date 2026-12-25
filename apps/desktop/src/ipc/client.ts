@@ -2,10 +2,13 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import type {
   ClipboardRequest,
   ClipboardState,
+  ContentChange,
+  ContentStatus,
   DeleteRequest,
   DirectoryPage,
   EntryIdsRequest,
   EntryPosition,
+  ExcerptsRequest,
   IndexChange,
   IndexStatus,
   ListRequest,
@@ -17,6 +20,8 @@ import type {
   PageRequest,
   PasteRequest,
   Places,
+  Preview,
+  PreviewRequest,
   RenameRequest,
   ResolveRequest,
   SearchPage,
@@ -52,6 +57,13 @@ export interface NexusApi {
   /** Reports the state of the search index now and after every change. */
   watchIndex(onStatus: (status: IndexStatus) => void): Promise<void>;
   changeIndex(change: IndexChange): Promise<void>;
+  /** Like `watchIndex`, for the text of documents. */
+  watchContent(onStatus: (status: ContentStatus) => void): Promise<void>;
+  changeContent(change: ContentChange): Promise<void>;
+  /** The passage that matches in each document, in the order asked for. */
+  excerpts(request: ExcerptsRequest): Promise<(string | null)[]>;
+  preview(request: PreviewRequest): Promise<Preview>;
+  previewImage(request: PreviewRequest): Promise<ArrayBuffer>;
 }
 
 export const tauriApi: NexusApi = {
@@ -79,6 +91,11 @@ export const tauriApi: NexusApi = {
   search: (request) => invoke("search", { request }),
   watchIndex: (onStatus) => invoke("watch_index", { events: new Channel(onStatus) }),
   changeIndex: (change) => invoke("change_index", { change }),
+  watchContent: (onStatus) => invoke("watch_content", { events: new Channel(onStatus) }),
+  changeContent: (change) => invoke("change_content", { change }),
+  excerpts: (request) => invoke("excerpts", { request }),
+  preview: (request) => invoke("preview", { request }),
+  previewImage: (request) => invoke("preview_image", { request }),
 };
 
 export function toNexusError(error: unknown): NexusError {

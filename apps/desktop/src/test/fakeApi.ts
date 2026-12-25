@@ -2,11 +2,14 @@ import type { NexusApi } from "../ipc/client";
 import type {
   ClipboardRequest,
   ClipboardState,
+  ContentChange,
+  ContentStatus,
   DeleteRequest,
   DirectoryPage,
   Entry,
   EntryIdsRequest,
   EntryPosition,
+  ExcerptsRequest,
   IndexChange,
   IndexStatus,
   ListRequest,
@@ -17,6 +20,8 @@ import type {
   PageRequest,
   PasteRequest,
   Places,
+  Preview,
+  PreviewRequest,
   RenameRequest,
   ResolveRequest,
   SearchPage,
@@ -35,6 +40,7 @@ export function makeEntry(id: number, overrides: Partial<Entry> = {}): Entry {
     hidden: false,
     link: false,
     cloudOnly: false,
+    inText: false,
     ...overrides,
   };
 }
@@ -242,6 +248,44 @@ export class FakeApi implements NexusApi {
   }
 
   changeIndex = (change: IndexChange) => this.change({ index: change }, undefined);
+
+  contentStatus: ContentStatus = {
+    enabled: false,
+    state: "ready",
+    documents: 0,
+    pending: 0,
+    unread: { encrypted: 0, damaged: 0, tooLarge: 0, noText: 0 },
+    generation: 1,
+  };
+  emitContent: (status: ContentStatus) => void = () => undefined;
+  excerptRequests: ExcerptsRequest[] = [];
+  /** Passages by entry. */
+  passages = new Map<number, string>();
+  previews = new Map<number, Preview>();
+  previewed: number[] = [];
+
+  watchContent(onStatus: (status: ContentStatus) => void): Promise<void> {
+    this.emitContent = onStatus;
+    onStatus(this.contentStatus);
+    return Promise.resolve();
+  }
+
+  changeContent = (change: ContentChange) => this.change({ content: change }, undefined);
+
+  excerpts(request: ExcerptsRequest): Promise<(string | null)[]> {
+    this.excerptRequests.push(request);
+    return Promise.resolve(request.entryIds.map((id) => this.passages.get(id) ?? null));
+  }
+
+  preview({ entry: { entryId } }: PreviewRequest): Promise<Preview> {
+    this.previewed.push(entryId);
+    const preview = this.previews.get(entryId);
+    return preview
+      ? Promise.resolve(preview)
+      : Promise.reject(asError({ code: "ACCESS_DENIED", message: "Windows denied access." }));
+  }
+
+  previewImage = () => Promise.resolve(new ArrayBuffer(4));
 
   private slice(id: number, offset: number, size: number, filter: string): DirectoryPage {
     const listing = this.listings.get(id);

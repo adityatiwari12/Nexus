@@ -16,6 +16,7 @@ import { Toolbar } from "./features/shell/Toolbar";
 import { toNexusError, type NexusApi } from "./ipc/client";
 import type { WindowApi } from "./ipc/window";
 import {
+  ApiContext,
   ExplorerContext,
   IndexContext,
   OperationsContext,
@@ -234,7 +235,12 @@ function Shell({ api, host }: { api: NexusApi; host: WindowApi }) {
             canToggleSidebar={!narrow}
           />
           {route?.kind === "search" ? (
-            <SearchView key={activeId} route={route} places={places} />
+            <SearchView
+              key={activeId}
+              route={route}
+              places={places}
+              showLocations={showLocations}
+            />
           ) : folder ? (
             <Explorer folder={folder} />
           ) : (
@@ -276,14 +282,16 @@ export function App({ api, host }: { api: NexusApi; host: WindowApi }) {
   const [operations] = useState(() => createOperationsStore(api, tabs));
   const [index] = useState(() => createIndexStore(api));
   return (
-    <TabsContext value={tabs}>
-      <OperationsContext value={operations}>
-        <IndexContext value={index}>
-          <ActiveTab>
-            <Shell api={api} host={host} />
-          </ActiveTab>
-        </IndexContext>
-      </OperationsContext>
-    </TabsContext>
+    <ApiContext value={api}>
+      <TabsContext value={tabs}>
+        <OperationsContext value={operations}>
+          <IndexContext value={index}>
+            <ActiveTab>
+              <Shell api={api} host={host} />
+            </ActiveTab>
+          </IndexContext>
+        </OperationsContext>
+      </TabsContext>
+    </ApiContext>
   );
 }

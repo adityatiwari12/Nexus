@@ -1,5 +1,5 @@
 import { CircleSlash, FolderSearch, Search, SearchX, Star } from "lucide-react";
-import { type ReactNode, useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 import {
   type PlacesState,
   useExplorer,
@@ -9,7 +9,7 @@ import {
 } from "../../state/context";
 import { lastName, type ReadyFolder, type Route } from "../../state/explorer";
 import { sameSearch, usePreferences } from "../../state/preferences";
-import { coverageOf, describeIndex } from "../../state/searchIndex";
+import { coverageOf, describeSearch, type IndexState } from "../../state/searchIndex";
 import { FileList } from "../explorer/FileList";
 import { Message } from "../explorer/Message";
 import { Chips } from "./Chips";
@@ -27,6 +27,10 @@ const EXAMPLES = [
   "screenshots from yesterday",
 ];
 
+/** Changes whenever results could differ. */
+const versionOf = ({ status, content }: IndexState) =>
+  `${String(status?.generation)} ${String(content?.generation)}`;
+
 /** Follows changes to the index without disturbing what the user is doing. */
 function useFreshResults(text: string) {
   const explorer = useExplorerStore();
@@ -34,7 +38,7 @@ function useFreshResults(text: string) {
   useEffect(() => {
     if (!text.trim()) return;
     let timer: number | undefined;
-    let seen = index.getState().status?.generation;
+    let seen = versionOf(index.getState());
     let refreshed = -Infinity;
     const refresh = () => {
       timer = undefined;
@@ -50,9 +54,9 @@ function useFreshResults(text: string) {
       refreshed = performance.now();
       void again();
     };
-    const unsubscribe = index.subscribe(({ status }) => {
-      if (status?.generation === seen) return;
-      seen = status?.generation;
+    const unsubscribe = index.subscribe((state) => {
+      if (versionOf(state) === seen) return;
+      seen = versionOf(state);
       // One change shows at once; many in a row show together.
       const wait = refreshed + REFRESH_INTERVAL - performance.now();
       timer ??= window.setTimeout(refresh, Math.max(0, wait));
@@ -104,7 +108,7 @@ function Setup({ places }: { places: PlacesState }) {
       <h1 className="px-2 text-[14px] font-semibold text-primary">Choose what to search</h1>
       <p className="mt-1 mb-4 px-2">
         Nexus keeps the names, dates and sizes of files in these folders on this computer. It does
-        not read what is in the files, and nothing leaves this computer.
+        not read what is in the files unless you turn that on later, and nothing leaves this computer.
       </p>
       <LocationChoices places={places} first />
     </div>
@@ -132,7 +136,13 @@ function Examples() {
   );
 }
 
-function NoResults({ folder, scope }: { folder: ReadyFolder; scope: string | null }) {
+interface NoResultsProps {
+  folder: ReadyFolder;
+  scope: string | null;
+  showLocations: () => void;
+}
+
+function NoResults({ folder, scope, showLocations }: NoResultsProps) {
   const search = useExplorer((s) => s.search);
   const status = useIndex((s) => s.status);
   const change = useIndex((s) => s.change);
@@ -141,7 +151,8 @@ function NoResults({ folder, scope }: { folder: ReadyFolder; scope: string | nul
     const route = s.history.entries[s.history.index];
     return route?.kind === "search" ? route.text : "";
   });
-  const incomplete = describeIndex(status);
+  const incomplete = useIndex(describeSearch);
+  const inText = useIndex((s) => s.content?.enabled ?? false);
   if (folder.search && !folder.search.scopeCovered) {
     const place = scope ?? folder.search.chips.find(({ kind }) => kind === "place")?.note;
     return (
@@ -167,25 +178,38 @@ function NoResults({ folder, scope }: { folder: ReadyFolder; scope: string | nul
       </Message>
     );
   }
-  let hint: ReactNode = "Only names are searched, not what is in the files.";
-  if (incomplete) hint = incomplete;
+  const searched = inText
+    ? "Names and the text of documents were searched."
+    : "Only names were searched, not what is in the files.";
   return (
     <Message icon={SearchX} title="Nothing found">
-      <p className="mt-1 text-secondary">{hint}</p>
-      {scope !== null && (
-        <button
-          type="button"
-          onClick={() => void search(text, null)}
-          className="button-primary mt-4"
-        >
-          Search everywhere
-        </button>
-      )}
+      <p className="mt-1 text-secondary">{incomplete ?? searched}</p>
+      <div className="mt-4 flex justify-center gap-2">
+        {scope !== null && (
+          <button
+            type="button"
+            onClick={() => void search(text, null)}
+            className="button-primary"
+          >
+            Search everywhere
+          </button>
+        )}
+        {!inText && (
+          <button type="button" onClick={showLocations} className="button-secondary">
+            Search text in documents
+          </button>
+        )}
+      </div>
     </Message>
   );
 }
 
-function Results({ route }: { route: SearchRoute }) {
+interface Props {
+  route: SearchRoute;
+  showLocations: () => void;
+}
+
+function Results({ route, showLocations }: Props) {
   const folder = useExplorer((s) => s.folder);
   const refresh = useExplorer((s) => s.refresh);
   const { text, scope } = route;
@@ -209,7 +233,9 @@ function Results({ route }: { route: SearchRoute }) {
   if (folder?.status !== "ready") {
     return <p className="reveal-late mx-auto mt-[20vh] text-secondary">Searching…</p>;
   }
-  if (folder.total === 0) return <NoResults folder={folder} scope={scope} />;
+  if (folder.total === 0) {
+    return <NoResults folder={folder} scope={scope} showLocations={showLocations} />;
+  }
   return (
     <>
       {folder.search?.similar && (
@@ -222,7 +248,7 @@ function Results({ route }: { route: SearchRoute }) {
   );
 }
 
-export function SearchView({ route, places }: { route: SearchRoute; places: PlacesState }) {
+export function SearchView({ route, places, showLocations }: Props & { places: PlacesState }) {
   const status = useIndex((s) => s.status);
   const { text, scope } = route;
   useFreshResults(text);
@@ -241,7 +267,7 @@ export function SearchView({ route, places }: { route: SearchRoute; places: Plac
           {text.trim() !== "" && <SaveButton text={text.trim()} scope={scope} />}
         </div>
       )}
-      <Results route={route} />
+      <Results route={route} showLocations={showLocations} />
     </main>
   );
 }

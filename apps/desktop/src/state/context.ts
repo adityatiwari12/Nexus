@@ -1,10 +1,20 @@
 import { createContext, useContext } from "react";
 import { useStore } from "zustand";
+import type { NexusApi } from "../ipc/client";
 import type { NexusError, Places } from "../ipc/types";
 import type { ExplorerState, ExplorerStore } from "./explorer";
 import type { IndexState, IndexStore } from "./searchIndex";
 import type { OperationsState, OperationsStore } from "./operations";
 import type { TabsState, TabsStore } from "./tabs";
+
+/** For answers that only one part of the interface needs. */
+export const ApiContext = createContext<NexusApi | null>(null);
+
+export function useApi(): NexusApi {
+  const api = useContext(ApiContext);
+  if (!api) throw new Error("ApiContext is missing");
+  return api;
+}
 
 /** The explorer of the active tab. */
 export const ExplorerContext = createContext<ExplorerStore | null>(null);

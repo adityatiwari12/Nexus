@@ -23,7 +23,8 @@ import {
   useTabs,
 } from "../../state/context";
 import { coverageOf } from "../../state/searchIndex";
-import { markMatches } from "../search/text";
+import { markMatches, startAtMatch } from "../search/text";
+import { useExcerpts } from "../search/useExcerpts";
 import { entryAt, pathOf, type ReadyFolder, routeTo } from "../../state/explorer";
 import {
   COLUMN,
@@ -34,6 +35,7 @@ import {
 } from "../../state/preferences";
 import { FolderItems, SelectionItems } from "./FileCommands";
 import { FILE_LIST_ID } from "./focus";
+import { QuickLook } from "./QuickLook";
 import { RenameInput } from "./RenameInput";
 import { ViewItems } from "./ViewItems";
 
@@ -72,6 +74,8 @@ interface RowProps {
   renaming: boolean;
   /** Text to point out in the name, or null outside of a search. */
   terms: readonly string[] | null;
+  /** The passage that matches, when the name does not. */
+  excerpt: string | undefined;
 }
 
 function Marked({ name, terms }: { name: string; terms: readonly string[] }) {
@@ -100,7 +104,7 @@ function FolderCell({ path }: { path: string }) {
 
 /** Has no handlers: the list listens once for all rows. */
 const Row = memo(function Row(props: RowProps) {
-  const { index, entry, top, height, selected, active, cut, renaming, terms } = props;
+  const { index, entry, top, height, selected, active, cut, renaming, terms, excerpt } = props;
   return (
     <div
       role="row"
@@ -124,8 +128,13 @@ const Row = memo(function Row(props: RowProps) {
             {renaming ? (
               <RenameInput entry={entry} />
             ) : (
-              <span dir="auto" className="truncate">
+              <span dir="auto" className={excerpt ? "max-w-[60%] shrink-0 truncate" : "truncate"}>
                 {terms ? <Marked name={entry.name} terms={terms} /> : entry.name}
+              </span>
+            )}
+            {terms && excerpt && !renaming && (
+              <span dir="auto" title={excerpt} className="truncate text-meta text-muted">
+                <Marked name={startAtMatch(excerpt, terms)} terms={terms} />
               </span>
             )}
             {entry.link && (
@@ -207,7 +216,13 @@ function copy(text: string) {
   void navigator.clipboard.writeText(text);
 }
 
-function EntryMenu({ folder, entry }: { folder: ReadyFolder; entry: Entry }) {
+interface EntryMenuProps {
+  folder: ReadyFolder;
+  entry: Entry;
+  onPreview: () => void;
+}
+
+function EntryMenu({ folder, entry, onPreview }: EntryMenuProps) {
   const several = useExplorer((s) => s.selection.size > 1);
   const activate = useExplorer((s) => s.activate);
   const openInBackground = useTabs((s) => s.openInBackground);
@@ -219,6 +234,11 @@ function EntryMenu({ folder, entry }: { folder: ReadyFolder; entry: Entry }) {
       <Menu.Item shortcut="Enter" onSelect={() => void activate(entry)}>
         Open
       </Menu.Item>
+      {entry.kind !== "directory" && (
+        <Menu.Item shortcut="Space" onSelect={onPreview}>
+          Quick look
+        </Menu.Item>
+      )}
       {entry.kind === "directory" && (
         <Menu.Item
           shortcut="Ctrl+Enter"
@@ -331,6 +351,7 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
   const cut = useOperations((s) => (s.cut?.listingId === folder.listingId ? s.cut.ids : null));
   const scroller = useRef<HTMLDivElement>(null);
   const [menuEntry, setMenuEntry] = useState<Entry | null>(null);
+  const [previewing, setPreviewing] = useState(false);
   // Returning to a tab restores its place in the list.
   const [restored] = useState(() => {
     const { viewport } = store.getState();
@@ -389,6 +410,10 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
   const first = rows[0]?.index ?? 0;
   const last = rows.at(-1)?.index ?? 0;
   const { pages } = folder;
+  const excerpts = useExcerpts(
+    folder,
+    rows.map((row) => entryAt(folder, row.index)),
+  );
   useEffect(() => {
     store.getState().viewport.firstRow = first;
     void ensureRange(first, last);
@@ -460,13 +485,21 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
       select([]);
       return;
     }
-    if (event.key === " " || (event.ctrlKey && event.key.toLowerCase() === "a")) {
+    if (event.ctrlKey && event.key.toLowerCase() === "a") {
       event.preventDefault();
-      if (event.key !== " ") void selectRange(0, folder.total - 1);
-      else {
-        const entry = entryAt(folder, active);
+      void selectRange(0, folder.total - 1);
+      return;
+    }
+    if (event.key === " ") {
+      event.preventDefault();
+      const entry = entryAt(folder, active);
+      if (!entry || event.repeat) return;
+      if (event.ctrlKey) {
         anchor.current = active;
-        if (entry) toggle(entry.id);
+        toggle(entry.id);
+      } else {
+        if (!selection.has(entry.id)) moveTo(active);
+        setPreviewing(true);
       }
       return;
     }
@@ -487,9 +520,18 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
     const target = targets[event.key];
     if (target === undefined) return;
     event.preventDefault();
-    // With Ctrl only the cursor moves; Space then adds single items.
+    // With Ctrl only the cursor moves; Ctrl+Space then adds single items.
     moveTo(target, { extend: event.shiftKey, only: event.ctrlKey });
   }
+
+  useEffect(() => {
+    const list = scroller.current;
+    if (!previewing) return;
+    // The list can't take the focus before the dialog is gone.
+    return () => {
+      list?.focus();
+    };
+  }, [previewing]);
 
   const terms = folder.search?.terms ?? null;
   const columns = terms ? SEARCH_COLUMNS : COLUMNS;
@@ -497,7 +539,7 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
     columns.map(({ key }) => [`--column-${key}`, `${widths[key]}px`]),
   ) as CSSProperties;
 
-  return (
+  const list = (
     <ContextMenu
       trigger={
         <div
@@ -575,6 +617,7 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
                   active={row.index === active}
                   cut={entry !== undefined && (cut?.has(entry.id) ?? false)}
                   terms={terms}
+                  excerpt={entry && excerpts.get(entry.id)}
                   renaming={entry !== undefined && entry.id === renamingId}
                 />
               );
@@ -583,7 +626,39 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
         </div>
       }
     >
-      {menuEntry ? <EntryMenu folder={folder} entry={menuEntry} /> : <FolderMenu folder={folder} />}
+      {menuEntry ? (
+        <EntryMenu
+          folder={folder}
+          entry={menuEntry}
+          onPreview={() => {
+            setPreviewing(true);
+          }}
+        />
+      ) : (
+        <FolderMenu folder={folder} />
+      )}
     </ContextMenu>
+  );
+  const closePreview = () => {
+    setPreviewing(false);
+  };
+  return (
+    <>
+      {list}
+      {previewing && (
+        <QuickLook
+          listingId={folder.listingId}
+          entry={entryAt(folder, active)}
+          onMove={(step) => {
+            moveTo(active + step);
+          }}
+          onOpen={(entry) => {
+            closePreview();
+            void activate(entry);
+          }}
+          onClose={closePreview}
+        />
+      )}
+    </>
   );
 }

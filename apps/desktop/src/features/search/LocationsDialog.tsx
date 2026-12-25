@@ -3,6 +3,7 @@ import { Dialog } from "../../components/Dialog";
 import type { IndexChange } from "../../ipc/types";
 import { type PlacesState, useIndex } from "../../state/context";
 import { describeState } from "../../state/searchIndex";
+import { ContentSwitch } from "./ContentSwitch";
 import { LocationChoices } from "./LocationChoices";
 
 interface RowProps {
@@ -118,6 +119,7 @@ export function LocationsDialog({ places, close }: { places: PlacesState; close:
       </ul>
       <h3 className="mt-4 mb-1 font-semibold text-primary">Add places</h3>
       <LocationChoices places={places} first={false} />
+      <ContentSwitch onFailure={setFailure} />
     </Dialog>
   );
 }
