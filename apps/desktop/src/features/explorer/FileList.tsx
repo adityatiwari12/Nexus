@@ -13,9 +13,17 @@ import {
 import { FileIcon } from "../../components/FileIcon";
 import { ContextMenu, contextParts as Menu } from "../../components/menu";
 import { ResizeHandle } from "../../components/ResizeHandle";
-import type { Entry } from "../../ipc/types";
+import type { Entry, SortKey } from "../../ipc/types";
 import { categoryOf, formatDate, formatSize, typeLabel } from "../../lib/format";
-import { useExplorer, useExplorerStore, useOperations, useTabs } from "../../state/context";
+import {
+  useExplorer,
+  useExplorerStore,
+  useIndex,
+  useOperations,
+  useTabs,
+} from "../../state/context";
+import { coverageOf } from "../../state/searchIndex";
+import { markMatches } from "../search/text";
 import { entryAt, pathOf, type ReadyFolder, routeTo } from "../../state/explorer";
 import {
   COLUMN,
@@ -33,13 +41,24 @@ const HEADER_HEIGHT = 30;
 /** Columns shrink before the window scrolls; spare width stays at the end. */
 const GRID =
   "grid grid-cols-[minmax(min(150px,var(--column-name)),var(--column-name))_minmax(min(150px,var(--column-modified)),var(--column-modified))_minmax(72px,var(--column-type))_minmax(72px,var(--column-size))_1fr] items-center";
+/** Search results also say where they are. */
+const SEARCH_GRID =
+  "grid grid-cols-[minmax(min(150px,var(--column-name)),var(--column-name))_minmax(min(100px,var(--column-folder)),var(--column-folder))_minmax(min(90px,var(--column-modified)),var(--column-modified))_minmax(64px,var(--column-type))_minmax(72px,var(--column-size))_1fr] items-center";
 const CELL = "min-w-0 truncate px-2 text-meta text-secondary";
 
-const COLUMNS: { key: Column; label: string }[] = [
+const COLUMNS: { key: Column & SortKey; label: string }[] = [
   { key: "name", label: "Name" },
   { key: "modified", label: "Date modified" },
   { key: "type", label: "Type" },
   { key: "size", label: "Size" },
+];
+
+const [NAME_COLUMN, ...DETAIL_COLUMNS] = COLUMNS;
+/** The engine does not sort by folder. */
+const SEARCH_COLUMNS: { key: Column; label: string }[] = [
+  ...(NAME_COLUMN ? [NAME_COLUMN] : []),
+  { key: "folder", label: "Folder" },
+  ...DETAIL_COLUMNS,
 ];
 
 interface RowProps {
@@ -51,11 +70,37 @@ interface RowProps {
   active: boolean;
   cut: boolean;
   renaming: boolean;
+  /** Text to point out in the name, or null outside of a search. */
+  terms: readonly string[] | null;
+}
+
+function Marked({ name, terms }: { name: string; terms: readonly string[] }) {
+  return markMatches(name, terms).map(({ text, match }, index) =>
+    match ? (
+      // The parts of one name never change places.
+      <mark key={index} className="bg-transparent font-semibold text-inherit">
+        {text}
+      </mark>
+    ) : (
+      text
+    ),
+  );
+}
+
+/** The last folder says the most, so the path before it gives way first. */
+function FolderCell({ path }: { path: string }) {
+  const cut = path.lastIndexOf("\\", path.length - 2) + 1;
+  return (
+    <div role="gridcell" title={path} className="flex min-w-0 px-2 text-meta text-secondary">
+      <span className="min-w-0 truncate whitespace-pre text-muted">{path.slice(0, cut)}</span>
+      <span className="max-w-[80%] shrink-0 truncate">{path.slice(cut)}</span>
+    </div>
+  );
 }
 
 /** Has no handlers: the list listens once for all rows. */
 const Row = memo(function Row(props: RowProps) {
-  const { index, entry, top, height, selected, active, cut, renaming } = props;
+  const { index, entry, top, height, selected, active, cut, renaming, terms } = props;
   return (
     <div
       role="row"
@@ -63,7 +108,7 @@ const Row = memo(function Row(props: RowProps) {
       data-index={index}
       aria-rowindex={index + 2}
       aria-selected={selected}
-      className={`absolute inset-x-2 rounded-row ${GRID} ${
+      className={`absolute inset-x-2 rounded-row ${terms ? SEARCH_GRID : GRID} ${
         selected ? "bg-selected-inactive group-focus/list:bg-selected" : "hover:bg-hover"
       } ${active ? "outline-offset-[-1px] outline-focus group-focus-visible/list:outline" : ""}`}
       style={{ height, top }}
@@ -80,7 +125,7 @@ const Row = memo(function Row(props: RowProps) {
               <RenameInput entry={entry} />
             ) : (
               <span dir="auto" className="truncate">
-                {entry.name}
+                {terms ? <Marked name={entry.name} terms={terms} /> : entry.name}
               </span>
             )}
             {entry.link && (
@@ -95,6 +140,7 @@ const Row = memo(function Row(props: RowProps) {
               />
             )}
           </div>
+          {terms && <FolderCell path={entry.folder ?? ""} />}
           <div role="gridcell" className={CELL}>
             {formatDate(entry.modifiedMs)}
           </div>
@@ -115,7 +161,7 @@ const Row = memo(function Row(props: RowProps) {
 });
 
 interface HeaderProps {
-  column: (typeof COLUMNS)[number];
+  column: (typeof SEARCH_COLUMNS)[number];
   onPreview: (width: number) => void;
 }
 
@@ -129,8 +175,11 @@ function ColumnHeader({ column: { key, label }, onPreview }: HeaderProps) {
     <div role="columnheader" aria-sort={sorted ?? "none"} className="relative min-w-0">
       <button
         type="button"
-        onClick={() => void sortBy(key)}
-        className={`flex h-[26px] w-full min-w-0 items-center gap-1 rounded-row px-2 text-meta hover:bg-hover ${
+        disabled={key === "folder"}
+        onClick={() => {
+          if (key !== "folder") void sortBy(key);
+        }}
+        className={`flex h-[26px] w-full min-w-0 items-center gap-1 rounded-row px-2 text-meta enabled:hover:bg-hover ${
           sorted ? "text-primary" : "text-muted"
         } ${key === "size" ? "justify-end" : ""}`}
       >
@@ -162,6 +211,7 @@ function EntryMenu({ folder, entry }: { folder: ReadyFolder; entry: Entry }) {
   const several = useExplorer((s) => s.selection.size > 1);
   const activate = useExplorer((s) => s.activate);
   const openInBackground = useTabs((s) => s.openInBackground);
+  const showInFolder = useExplorer((s) => s.showInFolder);
   // These act on the clicked item, so they would mislead for a selection.
   if (several) return <SelectionItems menu={Menu} />;
   return (
@@ -179,6 +229,10 @@ function EntryMenu({ folder, entry }: { folder: ReadyFolder; entry: Entry }) {
           Open in new tab
         </Menu.Item>
       )}
+      {entry.folder !== null && (
+        <Menu.Item onSelect={() => void showInFolder(entry)}>Show in folder</Menu.Item>
+      )}
+      {entry.kind === "directory" && !entry.link && <SearchItems path={pathOf(folder, entry)} />}
       <Menu.Separator />
       <SelectionItems menu={Menu} />
       <Menu.Separator />
@@ -200,11 +254,50 @@ function EntryMenu({ folder, entry }: { folder: ReadyFolder; entry: Entry }) {
   );
 }
 
+/** What a folder can do in search. */
+function SearchItems({ path }: { path: string }) {
+  const search = useExplorer((s) => s.search);
+  const notify = useExplorer((s) => s.notify);
+  const coverage = useIndex((s) => coverageOf(s.status, path));
+  const change = useIndex((s) => s.change);
+  const run = (kind: "include" | "exclude") => () => {
+    void change({ kind, location: { kind: "path", path } }).then((error) => {
+      if (error) notify({ message: error.message });
+    });
+  };
+  return (
+    <>
+      <Menu.Separator />
+      {(coverage === "inside" || coverage === "location") && (
+        <Menu.Item onSelect={() => void search("", path)}>Search in this folder</Menu.Item>
+      )}
+      {coverage === "inside" && (
+        <Menu.Item onSelect={run("exclude")}>Leave out of search</Menu.Item>
+      )}
+      {(coverage === "none" || coverage === "excluded") && (
+        <Menu.Item onSelect={run("include")}>Make searchable</Menu.Item>
+      )}
+    </>
+  );
+}
+
 export function FolderMenu({ folder }: { folder: ReadyFolder }) {
   const refresh = useExplorer((s) => s.refresh);
+  if (folder.search) {
+    return (
+      <>
+        <Menu.Item shortcut="F5" onSelect={() => void refresh()}>
+          Search again
+        </Menu.Item>
+        <Menu.Separator />
+        <ViewItems menu={Menu} />
+      </>
+    );
+  }
   return (
     <>
       <FolderItems menu={Menu} />
+      <SearchItems path={folder.info.path} />
       <Menu.Separator />
       <Menu.Item shortcut="F5" onSelect={() => void refresh()}>
         Refresh
@@ -398,8 +491,10 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
     moveTo(target, { extend: event.shiftKey, only: event.ctrlKey });
   }
 
+  const terms = folder.search?.terms ?? null;
+  const columns = terms ? SEARCH_COLUMNS : COLUMNS;
   const columnStyle = Object.fromEntries(
-    COLUMNS.map(({ key }) => [`--column-${key}`, `${widths[key]}px`]),
+    columns.map(({ key }) => [`--column-${key}`, `${widths[key]}px`]),
   ) as CSSProperties;
 
   return (
@@ -409,9 +504,9 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
           ref={scroller}
           id={FILE_LIST_ID}
           role="grid"
-          aria-label={`Files in ${folder.info.name}`}
+          aria-label={folder.search ? "Search results" : `Files in ${folder.info.name}`}
           aria-rowcount={folder.total + 1}
-          aria-colcount={COLUMNS.length}
+          aria-colcount={columns.length}
           aria-multiselectable
           aria-activedescendant={active >= first && active <= last ? `row-${active}` : undefined}
           tabIndex={0}
@@ -454,9 +549,9 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
           <div
             role="row"
             aria-rowindex={1}
-            className={`sticky top-0 z-10 h-[30px] border-b border-border bg-surface px-2 ${GRID}`}
+            className={`sticky top-0 z-10 h-[30px] border-b border-border bg-surface px-2 ${terms ? SEARCH_GRID : GRID}`}
           >
-            {COLUMNS.map((column) => (
+            {columns.map((column) => (
               <ColumnHeader
                 key={column.key}
                 column={column}
@@ -479,6 +574,7 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
                   selected={entry !== undefined && selection.has(entry.id)}
                   active={row.index === active}
                   cut={entry !== undefined && (cut?.has(entry.id) ?? false)}
+                  terms={terms}
                   renaming={entry !== undefined && entry.id === renamingId}
                 />
               );

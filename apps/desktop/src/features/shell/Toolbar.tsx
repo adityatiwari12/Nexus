@@ -11,6 +11,7 @@ import {
   PencilLine,
   RotateCw,
   Scissors,
+  Search,
   SlidersHorizontal,
   Trash2,
   X,
@@ -18,10 +19,12 @@ import {
 import { Fragment, useEffect, useLayoutEffect, useRef } from "react";
 import { DropdownMenu, dropdownParts } from "../../components/menu";
 import { IconButton } from "../../components/IconButton";
-import { useExplorer, useOperations } from "../../state/context";
+import { useExplorer, useExplorerStore, useOperations } from "../../state/context";
 import { lastName, parentPath } from "../../state/explorer";
 import { usePreferences } from "../../state/preferences";
 import { ViewItems } from "../explorer/ViewItems";
+import { openSearch } from "../search/focus";
+import { SearchBar } from "../search/SearchBar";
 import { focusFileList, FOLDER_FILTER_ID } from "../explorer/focus";
 
 interface Props {
@@ -191,6 +194,7 @@ function FileCommands() {
   const only = useExplorer((s) => (s.selection.size === 1 ? [...s.selection][0] : undefined));
   const startRename = useExplorer((s) => s.startRename);
   const canPaste = useOperations((s) => s.clipboard !== null);
+  const searching = useExplorer((s) => s.folder?.status === "ready" && s.folder.search !== null);
   const createFolder = useOperations((s) => s.createFolder);
   const copy = useOperations((s) => s.copy);
   const paste = useOperations((s) => s.paste);
@@ -198,12 +202,14 @@ function FileCommands() {
   const none = count === 0;
   return (
     <div className="mr-2 flex shrink-0 items-center gap-0.5 max-[960px]:hidden">
-      <IconButton
-        icon={FolderPlus}
-        label="New folder"
-        shortcut="Ctrl+Shift+N"
-        onClick={() => void createFolder()}
-      />
+      {!searching && (
+        <IconButton
+          icon={FolderPlus}
+          label="New folder"
+          shortcut="Ctrl+Shift+N"
+          onClick={() => void createFolder()}
+        />
+      )}
       <IconButton
         icon={Scissors}
         label="Cut"
@@ -218,13 +224,15 @@ function FileCommands() {
         disabled={none}
         onClick={() => void copy(false)}
       />
-      <IconButton
-        icon={ClipboardPaste}
-        label="Paste"
-        shortcut="Ctrl+V"
-        disabled={!canPaste}
-        onClick={() => void paste()}
-      />
+      {!searching && (
+        <IconButton
+          icon={ClipboardPaste}
+          label="Paste"
+          shortcut="Ctrl+V"
+          disabled={!canPaste}
+          onClick={() => void paste()}
+        />
+      )}
       <IconButton
         icon={PencilLine}
         label="Rename"
@@ -255,6 +263,8 @@ export function Toolbar({ editing, setEditing, canToggleSidebar }: Props) {
   const toggleSidebar = usePreferences((s) => s.toggleSidebar);
   const route = history.entries[history.index];
   const inFolder = route?.kind === "folder";
+  const results = useExplorer((s) => s.folder?.status === "ready" && s.folder.total > 0);
+  const explorer = useExplorerStore();
   const failed = useExplorer((s) => s.folder?.status === "error");
 
   return (
@@ -295,6 +305,8 @@ export function Toolbar({ editing, setEditing, canToggleSidebar }: Props) {
               setEditing(false);
             }}
           />
+        ) : route?.kind === "search" ? (
+          <SearchBar route={route} />
         ) : (
           <Breadcrumbs
             edit={() => {
@@ -303,10 +315,22 @@ export function Toolbar({ editing, setEditing, canToggleSidebar }: Props) {
           />
         )}
       </div>
-      {inFolder && (
+      {route?.kind === "search" && results && <FileCommands />}
+      {route?.kind !== "search" && (
+        <IconButton
+          icon={Search}
+          label="Search"
+          shortcut="Ctrl+K"
+          onClick={() => {
+            openSearch(explorer);
+          }}
+          className="mr-1"
+        />
+      )}
+      {(inFolder || (route?.kind === "search" && results)) && (
         <>
-          {!failed && <FileCommands />}
-          {!failed && <FolderFilter />}
+          {inFolder && !failed && <FileCommands />}
+          {inFolder && !failed && <FolderFilter />}
           <IconButton
             icon={RotateCw}
             label="Refresh"

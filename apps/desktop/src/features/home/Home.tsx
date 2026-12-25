@@ -1,3 +1,4 @@
+import { Search } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Volume } from "../../ipc/types";
 import { formatSize } from "../../lib/format";
@@ -56,11 +57,23 @@ function VolumeRow({ volume }: { volume: Volume }) {
 }
 
 export function Home({ places, retry }: { places: PlacesState; retry: () => void }) {
+  const search = useExplorer((s) => s.search);
   const navigate = useExplorer((s) => s.navigate);
   return (
     <main className="min-h-0 flex-1 overflow-y-auto">
       <div className="flex max-w-3xl flex-col gap-7 px-4 py-6">
         <h1 className="px-3 font-display text-[22px] leading-tight font-semibold">Home</h1>
+        {/* Looks like the field it opens, which then has the focus. */}
+        <button
+          type="button"
+          aria-label="Search"
+          onClick={() => void search("")}
+          className="-mt-2 mx-3 flex h-9 cursor-text items-center gap-2.5 rounded-control bg-field px-3 text-left text-muted hover:bg-pressed"
+        >
+          <Search size={15} strokeWidth={1.75} aria-hidden className="shrink-0" />
+          <span className="truncate">PDFs from last week</span>
+          <span className="ml-auto shrink-0 text-meta">Ctrl+K</span>
+        </button>
         {places.status === "loading" && (
           <p role="status" className="reveal-late px-3 text-secondary">
             Finding your folders and drives…

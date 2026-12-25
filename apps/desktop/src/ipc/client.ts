@@ -6,6 +6,8 @@ import type {
   DirectoryPage,
   EntryIdsRequest,
   EntryPosition,
+  IndexChange,
+  IndexStatus,
   ListRequest,
   LocateRequest,
   NexusError,
@@ -17,6 +19,8 @@ import type {
   Places,
   RenameRequest,
   ResolveRequest,
+  SearchPage,
+  SearchRequest,
 } from "./types";
 
 /** Everything the interface may ask of the engine. */
@@ -44,6 +48,10 @@ export interface NexusApi {
   clearOperationHistory(): Promise<void>;
   /** Stops running operations safely, then closes the window. */
   closeWindow(): Promise<void>;
+  search(request: SearchRequest): Promise<SearchPage>;
+  /** Reports the state of the search index now and after every change. */
+  watchIndex(onStatus: (status: IndexStatus) => void): Promise<void>;
+  changeIndex(change: IndexChange): Promise<void>;
 }
 
 export const tauriApi: NexusApi = {
@@ -68,6 +76,9 @@ export const tauriApi: NexusApi = {
   operationHistory: () => invoke("operation_history"),
   clearOperationHistory: () => invoke("clear_operation_history"),
   closeWindow: () => invoke("close_window"),
+  search: (request) => invoke("search", { request }),
+  watchIndex: (onStatus) => invoke("watch_index", { events: new Channel(onStatus) }),
+  changeIndex: (change) => invoke("change_index", { change }),
 };
 
 export function toNexusError(error: unknown): NexusError {

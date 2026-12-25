@@ -78,6 +78,12 @@ export function createOperationsStore(api: NexusApi, tabs: TabsStore): Operation
       return folder?.status === "ready" ? folder : null;
     }
 
+    /** Search results are not a place where something can be put. */
+    function currentPlace(): ReadyFolder | null {
+      const folder = currentFolder();
+      return folder?.search ? null : folder;
+    }
+
     function report(error: unknown) {
       explorer().getState().notify({ message: toNexusError(error).message });
     }
@@ -196,7 +202,7 @@ export function createOperationsStore(api: NexusApi, tabs: TabsStore): Operation
         }
       },
       paste: async () => {
-        const folder = currentFolder();
+        const folder = currentPlace();
         if (!folder) return;
         await get().checkClipboard();
         const { clipboard } = get();
@@ -225,7 +231,7 @@ export function createOperationsStore(api: NexusApi, tabs: TabsStore): Operation
         if (confirmed && deletion) await deleteEntries(deletion.listingId, deletion.ids, true);
       },
       createFolder: async () => {
-        const folder = currentFolder();
+        const folder = currentPlace();
         if (!folder) return;
         try {
           // A filter could hide the new folder.

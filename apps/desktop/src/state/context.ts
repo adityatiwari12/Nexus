@@ -2,6 +2,7 @@ import { createContext, useContext } from "react";
 import { useStore } from "zustand";
 import type { NexusError, Places } from "../ipc/types";
 import type { ExplorerState, ExplorerStore } from "./explorer";
+import type { IndexState, IndexStore } from "./searchIndex";
 import type { OperationsState, OperationsStore } from "./operations";
 import type { TabsState, TabsStore } from "./tabs";
 
@@ -39,6 +40,18 @@ export function useOperationsStore(): OperationsStore {
 
 export function useOperations<T>(selector: (state: OperationsState) => T): T {
   return useStore(useOperationsStore(), selector);
+}
+
+export const IndexContext = createContext<IndexStore | null>(null);
+
+export function useIndexStore(): IndexStore {
+  const store = useContext(IndexContext);
+  if (!store) throw new Error("IndexContext is missing");
+  return store;
+}
+
+export function useIndex<T>(selector: (state: IndexState) => T): T {
+  return useStore(useIndexStore(), selector);
 }
 
 export type PlacesState =

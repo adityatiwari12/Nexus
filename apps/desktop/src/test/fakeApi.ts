@@ -7,6 +7,8 @@ import type {
   Entry,
   EntryIdsRequest,
   EntryPosition,
+  IndexChange,
+  IndexStatus,
   ListRequest,
   LocateRequest,
   NexusError,
@@ -17,6 +19,8 @@ import type {
   Places,
   RenameRequest,
   ResolveRequest,
+  SearchPage,
+  SearchRequest,
 } from "../ipc/types";
 
 export function makeEntry(id: number, overrides: Partial<Entry> = {}): Entry {
@@ -188,6 +192,56 @@ export class FakeApi implements NexusApi {
     this.history = [];
     return Promise.resolve();
   }
+
+  searches: SearchRequest[] = [];
+  /** What the next searches answer, besides the page. */
+  found: { entries: Entry[] } & Partial<Omit<SearchPage, "page">> = {
+    entries: [],
+  };
+  searchGate: Promise<void> | null = null;
+  indexStatus: IndexStatus = {
+    loaded: true,
+    paused: false,
+    roots: [
+      {
+        path: "C:\\Users\\t\\Downloads",
+        name: "Downloads",
+        state: "ready",
+        items: 1000,
+        unreadable: 0,
+        watched: true,
+      },
+    ],
+    excluded: [],
+    generation: 1,
+  };
+  emitIndex: (status: IndexStatus) => void = () => undefined;
+
+  async search(request: SearchRequest): Promise<SearchPage> {
+    this.searches.push(request);
+    const { entries, ...details } = this.found;
+    const gate = this.searchGate;
+    if (gate) await gate;
+    const listingId = this.nextId++;
+    this.listings.set(listingId, { path: "", entries });
+    return {
+      page: this.slice(listingId, 0, request.pageSize, ""),
+      chips: [],
+      terms: [],
+      matches: entries.length,
+      similar: false,
+      scopeCovered: true,
+      ...details,
+    };
+  }
+
+  watchIndex(onStatus: (status: IndexStatus) => void): Promise<void> {
+    this.emitIndex = onStatus;
+    onStatus(this.indexStatus);
+    return Promise.resolve();
+  }
+
+  changeIndex = (change: IndexChange) => this.change({ index: change }, undefined);
 
   private slice(id: number, offset: number, size: number, filter: string): DirectoryPage {
     const listing = this.listings.get(id);

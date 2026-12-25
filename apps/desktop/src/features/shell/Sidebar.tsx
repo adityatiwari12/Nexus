@@ -1,9 +1,11 @@
-import { History, House, type LucideIcon, SunMoon } from "lucide-react";
+import { History, House, type LucideIcon, Search, Star, SunMoon } from "lucide-react";
 import { type ReactNode, useRef } from "react";
 import { DropdownMenu, dropdownParts as Menu } from "../../components/menu";
 import { ResizeHandle } from "../../components/ResizeHandle";
-import { useExplorer, type PlacesState } from "../../state/context";
-import { SIDEBAR, type ThemePreference, usePreferences } from "../../state/preferences";
+import { useExplorer, useExplorerStore, type PlacesState } from "../../state/context";
+import { lastName } from "../../state/explorer";
+import { sameSearch, SIDEBAR, type ThemePreference, usePreferences } from "../../state/preferences";
+import { openSearch } from "../search/focus";
 import { KNOWN_FOLDERS, VOLUME_ICONS, volumeName } from "./places";
 
 const ROW = "flex h-7 w-full shrink-0 items-center gap-2.5 rounded-control px-2 text-left";
@@ -100,6 +102,11 @@ export function Sidebar({ places, collapsed, showActivity }: Props) {
   const goHome = useExplorer((s) => s.goHome);
   const aside = useRef<HTMLElement>(null);
   const currentPath = route?.kind === "folder" ? route.path : null;
+  const explorer = useExplorerStore();
+  const search = useExplorer((s) => s.search);
+  const searches = usePreferences((s) => s.searches);
+  const current = route?.kind === "search" ? { ...route, text: route.text.trim() } : null;
+  const saved = current && searches.find((item) => sameSearch(item, current));
 
   return (
     <aside
@@ -118,6 +125,29 @@ export function Sidebar({ places, collapsed, showActivity }: Props) {
           collapsed={collapsed}
           onClick={goHome}
         />
+        <Item
+          icon={Search}
+          label="Search"
+          active={current !== null && !saved}
+          collapsed={collapsed}
+          onClick={() => {
+            openSearch(explorer);
+          }}
+        />
+        {searches.length > 0 && (
+          <Group title="Saved searches" collapsed={collapsed}>
+            {searches.map((item) => (
+              <Item
+                key={`${item.scope ?? ""} ${item.text}`}
+                icon={Star}
+                label={item.scope ? `${item.text} in ${lastName(item.scope)}` : item.text}
+                active={item === saved}
+                collapsed={collapsed}
+                onClick={() => void search(item.text, item.scope)}
+              />
+            ))}
+          </Group>
+        )}
         {places.status === "ready" && (
           <>
             <Group title="Folders" collapsed={collapsed}>

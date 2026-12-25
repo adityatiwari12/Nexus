@@ -1,10 +1,10 @@
 import { FolderOpen, FolderX, Lock, type LucideIcon, SearchX, Unplug } from "lucide-react";
-import type { ReactNode } from "react";
 import type { ErrorCode } from "../../ipc/types";
 import { useExplorer } from "../../state/context";
 import type { FolderState } from "../../state/explorer";
 import { ContextMenu } from "../../components/menu";
 import { FileList, FolderMenu } from "./FileList";
+import { Message } from "./Message";
 
 const ERRORS: Partial<Record<ErrorCode, [LucideIcon, string]>> = {
   ACCESS_DENIED: [Lock, "You can’t open this folder"],
@@ -14,28 +14,12 @@ const ERRORS: Partial<Record<ErrorCode, [LucideIcon, string]>> = {
   NOT_A_DIRECTORY: [FolderX, "That’s a file, not a folder"],
 };
 
-interface MessageProps {
-  icon: LucideIcon;
-  title: string;
-  role?: "alert";
-  children?: ReactNode;
-}
-
-function Message({ icon: Icon, title, role, children }: MessageProps) {
-  return (
-    <div role={role} className="mx-auto mt-[16vh] flex max-w-md flex-col items-center px-6 text-center">
-      <Icon size={24} strokeWidth={1.5} aria-hidden className="text-muted" />
-      <h1 className="mt-3 text-[14px] font-semibold">{title}</h1>
-      {children}
-    </div>
-  );
-}
-
 function Content({ folder }: { folder: FolderState }) {
   const filter = useExplorer((s) => s.view.filter);
   const setFilter = useExplorer((s) => s.setFilter);
   const toggleHidden = useExplorer((s) => s.toggleHidden);
   const refresh = useExplorer((s) => s.refresh);
+  const search = useExplorer((s) => s.search);
 
   if (folder.status === "loading") {
     return <p className="reveal-late mx-auto mt-[20vh] text-secondary">Reading folder…</p>;
@@ -56,10 +40,21 @@ function Content({ folder }: { folder: FolderState }) {
   if (filter.trim()) {
     return (
       <Message icon={SearchX} title="No names match your filter">
-        <p className="mt-1 text-secondary">Only this folder is checked, not the folders inside it.</p>
-        <button type="button" onClick={() => void setFilter("")} className="button-primary mt-4">
-          Show all items
-        </button>
+        <p className="mt-1 text-secondary">
+          Only this folder is checked, not the folders inside it.
+        </p>
+        <div className="mt-4 flex gap-2">
+          <button
+            type="button"
+            onClick={() => void search(filter, folder.info.path)}
+            className="button-primary"
+          >
+            Search subfolders
+          </button>
+          <button type="button" onClick={() => void setFilter("")} className="button-secondary">
+            Show all items
+          </button>
+        </div>
       </Message>
     );
   }

@@ -1,4 +1,4 @@
-import { House, Plus, X } from "lucide-react";
+import { House, Plus, Search, X } from "lucide-react";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { useStore } from "zustand";
 import { FileIcon } from "../../components/FileIcon";
@@ -11,6 +11,7 @@ import type { Tab } from "../../state/tabs";
 
 function titleOf({ history, folder }: ExplorerState): string {
   const route = history.entries[history.index];
+  if (route?.kind === "search") return route.text.trim() || "Search";
   if (route?.kind !== "folder") return "Home";
   if (folder?.status === "ready") return folder.info.name;
   return lastName(route.path);
@@ -18,10 +19,8 @@ function titleOf({ history, folder }: ExplorerState): string {
 
 function TabButton({ tab, active, onClose }: { tab: Tab; active: boolean; onClose: () => void }) {
   const title = useStore(tab.explorer, titleOf);
-  const atHome = useStore(
-    tab.explorer,
-    ({ history }) => history.entries[history.index]?.kind === "home",
-  );
+  const kind = useStore(tab.explorer, ({ history }) => history.entries[history.index]?.kind);
+  const Icon = kind === "search" ? Search : House;
   const activate = useTabs((s) => s.activate);
   const element = useRef<HTMLDivElement>(null);
 
@@ -56,10 +55,10 @@ function TabButton({ tab, active, onClose }: { tab: Tab; active: boolean; onClos
         }}
         className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-control pr-7 pl-2.5"
       >
-        {atHome ? (
-          <House size={14} strokeWidth={1.75} aria-hidden className="shrink-0" />
-        ) : (
+        {kind === "folder" ? (
           <FileIcon category="folder" size={14} />
+        ) : (
+          <Icon size={14} strokeWidth={1.75} aria-hidden className="shrink-0" />
         )}
         <span className="truncate">{title}</span>
       </button>

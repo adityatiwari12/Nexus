@@ -1,12 +1,14 @@
 import { createStore, type StoreApi } from "zustand/vanilla";
 import { toNexusError, type NexusApi } from "../ipc/client";
 import type {
+  Chip,
   DirectoryPage,
   Entry,
   EntryRef,
   Location,
   LocationInfo,
   NexusError,
+  SearchPage,
   SortDirection,
   SortKey,
   ViewOptions,
@@ -22,7 +24,19 @@ const MAX_LOCATED = 10_000;
 export type Route =
   | { kind: "home" }
   /** `entry` is set only until the engine has resolved it to a path. */
-  | { kind: "folder"; path: string; entry: EntryRef | null };
+  | { kind: "folder"; path: string; entry: EntryRef | null }
+  /** `scope` is the folder to stay in, or null for all searchable places. */
+  | { kind: "search"; text: string; scope: string | null };
+
+/** What a search found out besides the entries. */
+export interface SearchDetails {
+  chips: Chip[];
+  terms: string[];
+  /** Every match, of which only the best can be listed. */
+  matches: number;
+  similar: boolean;
+  scopeCovered: boolean;
+}
 
 export interface ReadyFolder {
   status: "ready";
@@ -32,6 +46,8 @@ export interface ReadyFolder {
   hiddenCount: number;
   unreadableCount: number;
   pages: ReadonlyMap<number, Entry[]>;
+  /** Set when the entries are search results from many folders. */
+  search: SearchDetails | null;
 }
 
 export type FolderState =
@@ -68,7 +84,11 @@ export interface ExplorerState {
   goHome: () => void;
   navigate: (path: string) => Promise<void>;
   visit: (route: Route) => Promise<void>;
+  /** Searches, replacing the search this tab already shows. */
+  search: (text: string, scope?: string | null) => Promise<void>;
   activate: (entry: Entry) => Promise<void>;
+  /** Opens the folder a search result is in and selects it there. */
+  showInFolder: (entry: Entry) => Promise<void>;
   back: () => Promise<void>;
   forward: () => Promise<void>;
   up: () => Promise<void>;
@@ -111,7 +131,7 @@ export function lastName(path: string): string {
 
 /** For display and for copying; opening uses the entry's identity instead. */
 export function pathOf(folder: ReadyFolder, entry: Entry): string {
-  return `${folder.info.path.replace(/\\$/, "")}\\${entry.name}`;
+  return `${(entry.folder ?? folder.info.path).replace(/\\$/, "")}\\${entry.name}`;
 }
 
 export function routeTo(folder: ReadyFolder, entry: Entry): Route {
@@ -122,7 +142,12 @@ export function routeTo(folder: ReadyFolder, entry: Entry): Route {
   };
 }
 
-function readyFolder(page: DirectoryPage): ReadyFolder {
+function searchDetails(result: SearchPage): SearchDetails {
+  const { chips, terms, matches, similar, scopeCovered } = result;
+  return { chips, terms, matches, similar, scopeCovered };
+}
+
+function readyFolder(page: DirectoryPage, search: SearchDetails | null = null): ReadyFolder {
   return {
     status: "ready",
     info: page.location,
@@ -131,6 +156,7 @@ function readyFolder(page: DirectoryPage): ReadyFolder {
     hiddenCount: page.hiddenCount,
     unreadableCount: page.unreadableCount,
     pages: new Map([[Math.floor(page.offset / PAGE_SIZE), page.entries]]),
+    search,
   };
 }
 
@@ -163,6 +189,11 @@ export function createExplorerStore(api: NexusApi): ExplorerStore {
     const inFlight = new Set<number>();
     /** Changes with every selection, so that a late answer cannot undo one. */
     let selectionVersion = 0;
+    /** How folders are sorted, while a search uses its own order. */
+    let folderSort: Pick<ViewOptions, "sort" | "direction"> = {
+      sort: "name",
+      direction: "ascending",
+    };
 
     function setSelection(ids: Iterable<number>) {
       selectionVersion++;
@@ -186,6 +217,7 @@ export function createExplorerStore(api: NexusApi): ExplorerStore {
       const route = history.entries[history.index];
       cancelActive();
       const version = resetPages();
+      if (route?.kind === "search") return find(route.text, route.scope);
       if (!route || route.kind === "home") {
         setSelection([]);
         set({ folder: null, notice: null });
@@ -217,8 +249,96 @@ export function createExplorerStore(api: NexusApi): ExplorerStore {
       }
     }
 
+    async function find(text: string, scope: string | null): Promise<void> {
+      setSelection([]);
+      if (text.trim() === "") {
+        set({ folder: null, notice: null });
+        return;
+      }
+      const requestId = crypto.randomUUID();
+      activeRequest = requestId;
+      // Earlier results stay while the user types, so nothing flickers.
+      const { folder, view } = get();
+      const showing = folder?.status === "ready" && folder.search !== null;
+      set({
+        notice: null,
+        ...(showing ? {} : { folder: { status: "loading", path: "" } }),
+      });
+      try {
+        const result = await api.search({
+          requestId,
+          text,
+          scope,
+          view,
+          pageSize: PAGE_SIZE,
+        });
+        if (activeRequest !== requestId) return;
+        activeRequest = null;
+        resetPages();
+        setSelection([]);
+        set({ folder: readyFolder(result.page, searchDetails(result)) });
+        if (get().view !== view) await applyView(get().view);
+      } catch (error) {
+        if (activeRequest !== requestId) return;
+        activeRequest = null;
+        set({
+          folder: { status: "error", path: "", error: toNexusError(error) },
+        });
+      }
+    }
+
+    /** Searches again for the same thing, keeping the place and selection. */
+    async function findAgain(text: string, scope: string | null): Promise<void> {
+      const { folder: before, view } = get();
+      if (before?.status !== "ready") return load();
+      cancelActive();
+      const requestId = crypto.randomUUID();
+      activeRequest = requestId;
+      try {
+        const result = await api.search({
+          requestId,
+          text,
+          scope,
+          view,
+          pageSize: PAGE_SIZE,
+        });
+        if (activeRequest !== requestId) return;
+        activeRequest = null;
+        const ready = readyFolder(result.page, searchDetails(result));
+        const { folder, selection, viewport } = get();
+        if (folder?.status !== "ready" || get().view !== view) return;
+        const first = folder.pages.get(0) ?? [];
+        if (
+          folder.search?.matches === result.matches &&
+          JSON.stringify(first) === JSON.stringify(result.page.entries)
+        ) {
+          return;
+        }
+        const chosen = new Set<string>();
+        for (const page of folder.pages.values()) {
+          for (const entry of page) if (selection.has(entry.id)) chosen.add(pathOf(folder, entry));
+        }
+        const kept = result.page.entries.filter((entry) => chosen.has(pathOf(ready, entry)));
+        resetPages();
+        const active = Math.max(0, Math.min(ready.total - 1, viewport.active));
+        Object.assign(viewport, {
+          listingId: ready.listingId,
+          active,
+          reveal: false,
+        });
+        setSelection(kept.map(({ id }) => id));
+        set({ folder: ready });
+      } catch (error) {
+        if (activeRequest !== requestId) return;
+        activeRequest = null;
+        set({ notice: { message: toNexusError(error).message } });
+      }
+    }
+
     async function reload(names: readonly string[] = [], rename = false): Promise<void> {
       const before = get();
+      const route = before.history.entries[before.history.index];
+      if (route?.kind === "search") return findAgain(route.text, route.scope);
       if (before.folder?.status !== "ready") return load();
       const { view, folder, selection, viewport } = before;
       // Without new items to show, keep what was selected.
@@ -271,7 +391,14 @@ export function createExplorerStore(api: NexusApi): ExplorerStore {
     }
 
     function leaveFolder(history: ExplorerState["history"]) {
-      set((state) => ({ history, view: { ...state.view, filter: "" } }));
+      const { view, history: before } = get();
+      const searched = before.entries[before.index]?.kind === "search";
+      const searching = history.entries[history.index]?.kind === "search";
+      if (!searched) folderSort = { sort: view.sort, direction: view.direction };
+      let order = {};
+      if (searching && !searched) order = { sort: "relevance", direction: "ascending" };
+      else if (searched && !searching) order = folderSort;
+      set({ history, view: { ...view, ...order, filter: "" } });
     }
 
     function visit(route: Route): Promise<void> {
@@ -300,7 +427,7 @@ export function createExplorerStore(api: NexusApi): ExplorerStore {
           offset: 0,
           pageSize: PAGE_SIZE,
         });
-        if (version === viewVersion) set({ folder: readyFolder(page) });
+        if (version === viewVersion) set({ folder: readyFolder(page, folder.search) });
       } catch (error) {
         if (version === viewVersion) await recover(error);
       }
@@ -349,6 +476,20 @@ export function createExplorerStore(api: NexusApi): ExplorerStore {
         if (entries[index]?.kind !== "home") void visit({ kind: "home" });
       },
       navigate: (path) => visit({ kind: "folder", path, entry: null }),
+      search: (text, scope = null) => {
+        const { entries, index } = get().history;
+        const route: Route = { kind: "search", text, scope };
+        if (entries[index]?.kind !== "search") return visit(route);
+        set({ history: { entries: entries.with(index, route), index } });
+        return load();
+      },
+      showInFolder: async (entry) => {
+        if (entry.folder === null) return;
+        await visit({ kind: "folder", path: entry.folder, entry: null });
+        const { history, folder } = get();
+        const route = history.entries[history.index];
+        if (route?.kind === "folder" && folder?.status === "ready") await reload([entry.name]);
+      },
       activate: async (entry) => {
         const folder = get().folder;
         if (folder?.status !== "ready") return;

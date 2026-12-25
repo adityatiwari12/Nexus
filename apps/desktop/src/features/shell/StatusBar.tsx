@@ -1,7 +1,8 @@
 import { formatDate, formatSize } from "../../lib/format";
 import type { Entry } from "../../ipc/types";
-import { useExplorer } from "../../state/context";
+import { useExplorer, useIndex } from "../../state/context";
 import type { ExplorerState } from "../../state/explorer";
+import { describeIndex } from "../../state/searchIndex";
 
 const count = (n: number, one: string, many: string) =>
   `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
@@ -26,8 +27,14 @@ function selectionSummary({ folder, selection }: ExplorerState): string | null {
 }
 
 function folderSummary({ folder, view }: ExplorerState): string {
-  if (folder?.status === "loading") return "Reading folder…";
+  if (folder?.status === "loading") return folder.path ? "Reading folder…" : "Searching…";
   if (folder?.status !== "ready") return "";
+  if (folder.search) {
+    const { matches } = folder.search;
+    return folder.total < matches
+      ? `Best ${folder.total.toLocaleString("en-US")} of ${count(matches, "match", "matches")}`
+      : count(matches, "match", "matches");
+  }
   return view.filter.trim()
     ? count(folder.total, "match", "matches")
     : count(folder.total, "item", "items");
@@ -43,7 +50,22 @@ function omissions({ folder }: ExplorerState): string {
   return parts.join(", ");
 }
 
-export function StatusBar() {
+function IndexButton({ showLocations }: { showLocations: () => void }) {
+  const text = useIndex((s) => describeIndex(s.status));
+  return (
+    <button
+      type="button"
+      title="Choose what can be searched"
+      onClick={showLocations}
+      className="ml-auto h-5 min-w-0 truncate rounded-row px-1.5 hover:bg-hover hover:text-primary"
+    >
+      {text ?? "Searchable places"}
+    </button>
+  );
+}
+
+export function StatusBar({ showLocations }: { showLocations: () => void }) {
+  const searching = useExplorer((s) => s.history.entries[s.history.index]?.kind === "search");
   const summary = useExplorer(folderSummary);
   const selection = useExplorer(selectionSummary);
   const omitted = useExplorer(omissions);
@@ -55,7 +77,11 @@ export function StatusBar() {
       <span dir="auto" className="min-w-0 truncate">
         {selection}
       </span>
-      <span className="ml-auto shrink-0 text-muted">{omitted}</span>
+      {searching ? (
+        <IndexButton showLocations={showLocations} />
+      ) : (
+        <span className="ml-auto shrink-0 text-muted">{omitted}</span>
+      )}
     </footer>
   );
 }

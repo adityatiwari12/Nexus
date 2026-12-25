@@ -5,6 +5,9 @@ import { Home } from "./features/home/Home";
 import { ActivityDialog } from "./features/operations/ActivityDialog";
 import { OperationBar } from "./features/operations/OperationBar";
 import { OperationDialogs } from "./features/operations/OperationDialogs";
+import { openSearch } from "./features/search/focus";
+import { LocationsDialog } from "./features/search/LocationsDialog";
+import { SearchView } from "./features/search/SearchView";
 import { NoticeBar } from "./features/shell/NoticeBar";
 import { Sidebar } from "./features/shell/Sidebar";
 import { StatusBar } from "./features/shell/StatusBar";
@@ -14,16 +17,19 @@ import { toNexusError, type NexusApi } from "./ipc/client";
 import type { WindowApi } from "./ipc/window";
 import {
   ExplorerContext,
+  IndexContext,
   OperationsContext,
   type PlacesState,
   TabsContext,
   useExplorer,
+  useIndexStore,
   useOperationsStore,
   useTabs,
   useTabsStore,
 } from "./state/context";
 import { createOperationsStore } from "./state/operations";
 import { usePreferences } from "./state/preferences";
+import { createIndexStore } from "./state/searchIndex";
 import { createTabsStore } from "./state/tabs";
 
 function useMediaQuery(query: string): boolean {
@@ -58,8 +64,12 @@ function useShortcuts(host: WindowApi, editAddress: () => void, closeTab: (id: n
       // An open dialog must be answered first.
       if (document.querySelector("dialog[open]")) return;
       const { activeId, tabs: all, open, cycle, activate } = tabs.getState();
-      const explorer = all.find((tab) => tab.id === activeId)?.explorer.getState();
-      if (!explorer) return;
+      const store = all.find((tab) => tab.id === activeId)?.explorer;
+      if (!store) return;
+      const explorer = store.getState();
+      const search = () => {
+        openSearch(store);
+      };
       const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
       const keys = `${event.ctrlKey ? "Ctrl+" : ""}${event.altKey ? "Alt+" : ""}${event.shiftKey ? "Shift+" : ""}${key}`;
       const actions: Partial<Record<string, () => void>> = {
@@ -72,6 +82,8 @@ function useShortcuts(host: WindowApi, editAddress: () => void, closeTab: (id: n
         "Ctrl+r": () => void explorer.refresh(),
         "Ctrl+l": editAddress,
         "Ctrl+f": focusFolderFilter,
+        "Ctrl+k": search,
+        "Ctrl+Shift+f": search,
         "Ctrl+b": usePreferences.getState().toggleSidebar,
         "Ctrl+t": open,
         "Ctrl+w": () => {
@@ -163,6 +175,14 @@ function useFileOperations() {
   }, [operations]);
 }
 
+/** Keeps the state of the search index up to date. */
+function useSearchIndex() {
+  const index = useIndexStore();
+  useEffect(() => {
+    void index.getState().watch();
+  }, [index]);
+}
+
 function Shell({ api, host }: { api: NexusApi; host: WindowApi }) {
   const tabs = useTabsStore();
   const activeId = useTabs((s) => s.activeId);
@@ -178,6 +198,7 @@ function Shell({ api, host }: { api: NexusApi; host: WindowApi }) {
   );
   const [places, retryPlaces] = usePlaces(api);
   const folder = useExplorer((s) => s.folder);
+  const route = useExplorer((s) => s.history.entries[s.history.index]);
   const narrow = useMediaQuery("(max-width: 720px)");
   const collapsed = usePreferences((s) => s.sidebarCollapsed) || narrow;
   const sidebarWidth = usePreferences((s) => s.sidebarWidth);
@@ -185,7 +206,12 @@ function Shell({ api, host }: { api: NexusApi; host: WindowApi }) {
   const showActivity = useCallback(() => {
     setShowingActivity(true);
   }, []);
+  const [showingLocations, setShowingLocations] = useState(false);
+  const showLocations = useCallback(() => {
+    setShowingLocations(true);
+  }, []);
   useTheme();
+  useSearchIndex();
   useFileOperations();
   useShortcuts(host, editAddress, closeTab);
   return (
@@ -207,13 +233,27 @@ function Shell({ api, host }: { api: NexusApi; host: WindowApi }) {
             }}
             canToggleSidebar={!narrow}
           />
-          {folder ? <Explorer folder={folder} /> : <Home places={places} retry={retryPlaces} />}
+          {route?.kind === "search" ? (
+            <SearchView key={activeId} route={route} places={places} />
+          ) : folder ? (
+            <Explorer folder={folder} />
+          ) : (
+            <Home places={places} retry={retryPlaces} />
+          )}
           <NoticeBar />
           <OperationBar showDetails={showActivity} />
-          {folder && <StatusBar />}
+          {route?.kind !== "home" && <StatusBar showLocations={showLocations} />}
         </div>
       </div>
       <OperationDialogs />
+      {showingLocations && (
+        <LocationsDialog
+          places={places}
+          close={() => {
+            setShowingLocations(false);
+          }}
+        />
+      )}
       {showingActivity && (
         <ActivityDialog
           api={api}
@@ -234,12 +274,15 @@ function ActiveTab({ children }: { children: ReactNode }) {
 export function App({ api, host }: { api: NexusApi; host: WindowApi }) {
   const [tabs] = useState(() => createTabsStore(api));
   const [operations] = useState(() => createOperationsStore(api, tabs));
+  const [index] = useState(() => createIndexStore(api));
   return (
     <TabsContext value={tabs}>
       <OperationsContext value={operations}>
-        <ActiveTab>
-          <Shell api={api} host={host} />
-        </ActiveTab>
+        <IndexContext value={index}>
+          <ActiveTab>
+            <Shell api={api} host={host} />
+          </ActiveTab>
+        </IndexContext>
       </OperationsContext>
     </TabsContext>
   );
