@@ -9,6 +9,7 @@ mod files;
 mod known_folders;
 mod recycle;
 mod shell;
+mod thread;
 mod volumes;
 mod watcher;
 mod window_menu;
@@ -19,6 +20,7 @@ pub use files::{FileIdentity, copy_file, identity, rename, set_attributes, verba
 pub use known_folders::known_folders;
 pub use recycle::{forget_recycled, recycle};
 pub use shell::open_with_default_app;
+pub use thread::lower_thread_priority;
 pub use volumes::volumes;
 pub use watcher::{WatchEvent, Watcher};
 pub use window_menu::show_window_menu;

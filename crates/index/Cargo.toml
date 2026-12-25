@@ -1,0 +1,25 @@
+[package]
+name = "nexus-index"
+description = "Metadata index of the folders the user made searchable"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+jiff.workspace = true
+nexus-filesystem.workspace = true
+nexus-platform-win.workspace = true
+nexus-search.workspace = true
+nexus-shared-types.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

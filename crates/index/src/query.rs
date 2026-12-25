@@ -1,0 +1,215 @@
+use std::{cmp::Reverse, collections::HashMap, num::NonZero, thread};
+
+use nexus_filesystem::{CancelFlag, filetime_from_ms};
+use nexus_search::{Matcher, Query, Range};
+use nexus_shared_types::NexusError;
+
+use crate::tree::{NONE, Record, Tree};
+
+/// Below this, starting threads costs more than it saves.
+const MIN_PER_THREAD: usize = 50_000;
+const MAX_THREADS: usize = 8;
+/// How many records are compared between looks at the cancel flag.
+const CANCEL_INTERVAL: usize = 8192;
+
+#[derive(Debug, Default)]
+pub struct Matches {
+    /// The best matches, best first.
+    pub slots: Vec<u32>,
+    pub total: usize,
+    pub similar: bool,
+}
+
+/// Better matches are smaller: how the name matches, then the newest.
+type Hit = (u8, Reverse<i64>, u32);
+
+struct Search<'a> {
+    tree: &'a Tree,
+    query: &'a Query,
+    matcher: Matcher,
+    /// Dates in the units of the records.
+    modified: Range<i64>,
+    created: Range<i64>,
+    /// ".pdf" for "pdf".
+    endings: Vec<String>,
+    /// The item must be inside every one of these folders.
+    scopes: &'a [u32],
+    similar: bool,
+}
+
+/// Remembers answers that depend only on the folder an item is in.
+#[derive(Default)]
+struct Folders {
+    allowed: HashMap<u32, bool>,
+    source: HashMap<u32, bool>,
+}
+
+fn file_times(range: Range<i64>) -> Range<i64> {
+    Range {
+        start: range.start.map(filetime_from_ms),
+        end: range.end.map(filetime_from_ms),
+    }
+}
+
+fn in_period(range: &Range<i64>, time: i64) -> bool {
+    // An unknown time is not evidence of anything.
+    range.is_open() || (time != 0 && range.contains(time))
+}
+
+impl Search<'_> {
+    fn rank(&self, record: &Record, folders: &mut Folders) -> Option<u8> {
+        // Roots are locations, not results.
+        if !record.is_live() || record.parent == NONE {
+            return None;
+        }
+        let query = self.query;
+        if !in_period(&self.modified, record.modified) || !in_period(&self.created, record.created)
+        {
+            return None;
+        }
+        let directory = record.is_directory();
+        if (query.files_only && directory)
+            || (!query.size.is_open() && (directory || !query.size.contains(record.size)))
+        {
+            return None;
+        }
+        let name = self.tree.lower_name(record);
+        let typed = query.kinds != 0 || !self.endings.is_empty();
+        if typed
+            && query.kinds & record.kind.bit() == 0
+            && (directory || !self.endings.iter().any(|ending| name.ends_with(ending)))
+        {
+            return None;
+        }
+        let rank = if self.similar {
+            self.matcher.is_similar(name).then_some(0)?
+        } else {
+            self.matcher.rank(name)?
+        };
+        let from_source = |hint: &str| name.contains(hint);
+        if !query.sources.iter().all(|s| from_source(s.hint))
+            && !self.folder_has_source(record.parent, folders)
+        {
+            return None;
+        }
+        self.is_allowed(record.parent, folders).then_some(rank)
+    }
+
+    fn folder_has_source(&self, folder: u32, folders: &mut Folders) -> bool {
+        if let Some(&known) = folders.source.get(&folder) {
+            return known;
+        }
+        let mut current = folder;
+        let mut found = vec![false; self.query.sources.len()];
+        while let Some(record) = self.tree.get(current) {
+            let name = self.tree.lower_name(record);
+            for (found, source) in found.iter_mut().zip(&self.query.sources) {
+                *found |= name.contains(source.hint);
+            }
+            current = record.parent;
+        }
+        let result = found.into_iter().all(|found| found);
+        folders.source.insert(folder, result);
+        result
+    }
+
+    /// Whether the folder is in every scope and on a connected drive.
+    fn is_allowed(&self, folder: u32, folders: &mut Folders) -> bool {
+        if self.scopes.is_empty() && self.tree.offline.is_empty() {
+            return true;
+        }
+        if let Some(&known) = folders.allowed.get(&folder) {
+            return known;
+        }
+        let mut seen = 0;
+        let mut current = folder;
+        let mut connected = true;
+        while let Some(record) = self.tree.get(current) {
+            seen += self.scopes.iter().filter(|&&s| s == current).count();
+            connected &= !self.tree.offline.contains(&current);
+            current = record.parent;
+        }
+        let result = connected && seen == self.scopes.len();
+        folders.allowed.insert(folder, result);
+        result
+    }
+
+    fn part(&self, first: usize, records: &[Record], cancel: &CancelFlag) -> Vec<Hit> {
+        let mut hits = Vec::new();
+        let mut folders = Folders::default();
+        for (chunk, records) in records.chunks(CANCEL_INTERVAL).enumerate() {
+            if cancel.check().is_err() {
+                return hits;
+            }
+            let first = first + chunk * CANCEL_INTERVAL;
+            for (index, record) in records.iter().enumerate() {
+                if let Some(rank) = self.rank(record, &mut folders) {
+                    hits.push((rank, Reverse(record.modified), (first + index) as u32));
+                }
+            }
+        }
+        hits
+    }
+
+    fn run(&self, cancel: &CancelFlag) -> Result<Vec<Hit>, NexusError> {
+        let records = self.tree.records();
+        let threads = thread::available_parallelism()
+            .map_or(1, NonZero::get)
+            .min(MAX_THREADS)
+            .min(records.len() / MIN_PER_THREAD + 1);
+        let size = records.len().div_ceil(threads).max(1);
+        let hits = thread::scope(|scope| {
+            let parts: Vec<_> = records
+                .chunks(size)
+                .enumerate()
+                .map(|(i, part)| scope.spawn(move || self.part(i * size, part, cancel)))
+                .collect();
+            // A panic in a part would be a bug; it must not hide as "no match".
+            parts
+                .into_iter()
+                .flat_map(|part| part.join().unwrap_or_else(|e| std::panic::resume_unwind(e)))
+                .collect()
+        });
+        cancel.check()?;
+        Ok(hits)
+    }
+}
+
+/// Compares every record with the query and keeps the `limit` best.
+pub fn run(
+    tree: &Tree,
+    query: &Query,
+    scopes: &[u32],
+    limit: usize,
+    cancel: &CancelFlag,
+) -> Result<Matches, NexusError> {
+    if query.is_empty() {
+        return Ok(Matches::default());
+    }
+    let mut search = Search {
+        tree,
+        query,
+        matcher: Matcher::new(&query.terms, &query.excluded),
+        modified: file_times(query.modified),
+        created: file_times(query.created),
+        endings: query.extensions.iter().map(|e| format!(".{e}")).collect(),
+        scopes,
+        similar: false,
+    };
+    let mut hits = search.run(cancel)?;
+    if hits.is_empty() && search.matcher.can_be_similar() {
+        search.similar = true;
+        hits = search.run(cancel)?;
+    }
+    let total = hits.len();
+    if total > limit {
+        hits.select_nth_unstable(limit);
+        hits.truncate(limit);
+    }
+    hits.sort_unstable();
+    Ok(Matches {
+        slots: hits.into_iter().map(|(_, _, slot)| slot).collect(),
+        total,
+        similar: search.similar && total > 0,
+    })
+}

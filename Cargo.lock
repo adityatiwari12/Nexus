@@ -1826,6 +1826,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "nexus-index"
+version = "0.1.0"
+dependencies = [
+ "jiff",
+ "nexus-filesystem",
+ "nexus-platform-win",
+ "nexus-search",
+ "nexus-shared-types",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "nexus-operations"
 version = "0.1.0"
 dependencies = [
