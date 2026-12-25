@@ -33,6 +33,8 @@ import type {
   SearchPage,
   SearchRequest,
   ShellRequest,
+  TransferRequest,
+  WatchRequest,
 } from "../ipc/types";
 
 export function makeEntry(id: number, overrides: Partial<Entry> = {}): Entry {
@@ -185,6 +187,8 @@ export class FakeApi implements NexusApi {
   }
 
   paste = (request: PasteRequest) => this.change({ paste: request }, this.nextOperation++);
+  transferEntries = (request: TransferRequest) =>
+    this.change({ transfer: request }, this.nextOperation++);
   deleteEntries = (request: DeleteRequest) =>
     this.change({ delete: request }, this.nextOperation++);
   undoOperation = (id: number) => this.change({ undo: id }, this.nextOperation++);
@@ -347,7 +351,7 @@ export class FakeApi implements NexusApi {
   watched = new Map<number, { listingId: number | null; notify: () => void }>();
   shellRequests: ShellRequest[] = [];
 
-  watchFolder(pane: number, listingId: number | null, notify: () => void): Promise<void> {
+  watchFolder({ pane, listingId }: WatchRequest, notify: () => void): Promise<void> {
     this.watched.set(pane, { listingId, notify });
     return Promise.resolve();
   }

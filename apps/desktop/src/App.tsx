@@ -1,7 +1,7 @@
-import { type ReactNode, useCallback, useEffect, useLayoutEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { DownloadsView } from "./features/downloads/DownloadsView";
 import { Explorer } from "./features/explorer/Explorer";
-import { FILE_LIST_ID, focusFolderFilter } from "./features/explorer/focus";
+import { findSpot, focusField, focusFileList } from "./features/explorer/focus";
 import { Home } from "./features/home/Home";
 import { ActivityDialog } from "./features/operations/ActivityDialog";
 import { OperationBar } from "./features/operations/OperationBar";
@@ -22,6 +22,7 @@ import {
   ExplorerContext,
   IndexContext,
   OperationsContext,
+  PaneContext,
   type PlacesState,
   TabsContext,
   useDownloads,
@@ -36,7 +37,8 @@ import { createDownloadsStore } from "./state/downloads";
 import { createOperationsStore } from "./state/operations";
 import { usePreferences } from "./state/preferences";
 import { createIndexStore } from "./state/searchIndex";
-import { createTabsStore } from "./state/tabs";
+import type { ExplorerStore } from "./state/explorer";
+import { activeTab, createTabsStore } from "./state/tabs";
 
 function useMediaQuery(query: string): boolean {
   const [matches, setMatches] = useState(() => matchMedia(query).matches);
@@ -69,9 +71,9 @@ function useShortcuts(host: WindowApi, editAddress: () => void, closeTab: (id: n
     function onKeyDown(event: KeyboardEvent) {
       // An open dialog must be answered first.
       if (document.querySelector("dialog[open]")) return;
-      const { activeId, tabs: all, open, cycle, activate } = tabs.getState();
-      const store = all.find((tab) => tab.id === activeId)?.explorer;
-      if (!store) return;
+      const { activeId, tabs: all, open, cycle, activate, toggleSplit, focusPane } =
+        tabs.getState();
+      const { explorer: store, panes } = activeTab(tabs.getState());
       const explorer = store.getState();
       const search = () => {
         openSearch(store);
@@ -87,10 +89,17 @@ function useShortcuts(host: WindowApi, editAddress: () => void, closeTab: (id: n
         F5: () => void explorer.refresh(),
         "Ctrl+r": () => void explorer.refresh(),
         "Ctrl+l": editAddress,
-        "Ctrl+f": focusFolderFilter,
+        "Ctrl+f": () => {
+          focusField("filter");
+        },
         "Ctrl+k": search,
         "Ctrl+Shift+f": search,
         "Ctrl+b": usePreferences.getState().toggleSidebar,
+        "Ctrl+\\": toggleSplit,
+        F6: () => {
+          const other = panes.find((pane) => pane !== store);
+          if (other) focusPane(other);
+        },
         "Ctrl+t": open,
         "Ctrl+w": () => {
           closeTab(activeId);
@@ -119,7 +128,7 @@ function useShortcuts(host: WindowApi, editAddress: () => void, closeTab: (id: n
         });
       }
       // Only where the selection is what the user is looking at.
-      if (target === document.body || target?.id === FILE_LIST_ID) {
+      if (target === document.body || target === findSpot("files")) {
         Object.assign(actions, {
           "Ctrl+c": () => void files.copy(false),
           "Ctrl+x": () => void files.copy(true),
@@ -191,12 +200,59 @@ function useEngineState() {
   }, [index, downloads]);
 }
 
+interface PaneProps {
+  split: boolean;
+  /** Tabs keep their own lists. */
+  tabId: number;
+  places: PlacesState;
+  retryPlaces: () => void;
+  editing: boolean;
+  setEditing: (editing: boolean) => void;
+  canToggleSidebar: boolean;
+  showLocations: () => void;
+}
+
+/** One history with its toolbar, content and status. */
+function Pane({ split, tabId, places, retryPlaces, showLocations, ...toolbar }: PaneProps) {
+  const folder = useExplorer((s) => s.folder);
+  const route = useExplorer((s) => s.history.entries[s.history.index]);
+  const following = useDownloads((s) => s.status?.enabled ?? false);
+  let content;
+  if (route?.kind === "search") {
+    content = (
+      <SearchView
+        key={`search ${tabId}`}
+        route={route}
+        places={places}
+        showLocations={showLocations}
+      />
+    );
+  } else if (route?.kind === "downloads") {
+    content = <DownloadsView key={`downloads ${tabId}`} source={route.source} />;
+  } else if (folder) {
+    content = <Explorer key={`folder ${tabId}`} folder={folder} />;
+  } else {
+    content = <Home places={places} retry={retryPlaces} />;
+  }
+  return (
+    <>
+      <Toolbar key={tabId} split={split} {...toolbar} />
+      {content}
+      <NoticeBar />
+      {route?.kind !== "home" && (route?.kind !== "downloads" || following) && (
+        <StatusBar showLocations={showLocations} />
+      )}
+    </>
+  );
+}
+
 function Shell({ api, host }: { api: NexusApi; host: WindowApi }) {
   const tabs = useTabsStore();
-  const activeId = useTabs((s) => s.activeId);
-  const [editingTab, setEditingTab] = useState<number | null>(null);
+  const { id: tabId, explorer, panes } = useTabs(activeTab);
+  const focusPane = useTabs((s) => s.focusPane);
+  const [editing, setEditing] = useState<ExplorerStore | null>(null);
   const editAddress = useCallback(() => {
-    setEditingTab(tabs.getState().activeId);
+    setEditing(activeTab(tabs.getState()).explorer);
   }, [tabs]);
   const closeTab = useCallback(
     (id: number) => {
@@ -205,9 +261,6 @@ function Shell({ api, host }: { api: NexusApi; host: WindowApi }) {
     [tabs, host],
   );
   const [places, retryPlaces] = usePlaces(api);
-  const folder = useExplorer((s) => s.folder);
-  const route = useExplorer((s) => s.history.entries[s.history.index]);
-  const following = useDownloads((s) => s.status?.enabled ?? false);
   const narrow = useMediaQuery("(max-width: 720px)");
   const collapsed = usePreferences((s) => s.sidebarCollapsed) || narrow;
   const sidebarWidth = usePreferences((s) => s.sidebarWidth);
@@ -223,6 +276,16 @@ function Shell({ api, host }: { api: NexusApi; host: WindowApi }) {
   useEngineState();
   useFileOperations();
   useShortcuts(host, editAddress, closeTab);
+  // Switching sides with the keyboard takes the focus along.
+  const lastTab = useRef(tabId);
+  useEffect(() => {
+    if (lastTab.current === tabId) {
+      const pane = document.querySelector("[data-pane=active]");
+      if (pane && !pane.contains(document.activeElement)) focusFileList();
+    }
+    lastTab.current = tabId;
+  }, [tabId, explorer]);
+  const split = panes.length > 1;
   return (
     <div className="flex h-full flex-col bg-frame">
       <TitleBar host={host} closeTab={closeTab} inset={collapsed ? 48 : sidebarWidth} />
@@ -234,33 +297,42 @@ function Shell({ api, host }: { api: NexusApi; host: WindowApi }) {
           aria-label="Folder contents"
           className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-tl-panel border-t border-l border-border bg-surface"
         >
-          <Toolbar
-            key={activeId}
-            editing={editingTab === activeId}
-            setEditing={(editing) => {
-              setEditingTab(editing ? activeId : null);
-            }}
-            canToggleSidebar={!narrow}
-          />
-          {route?.kind === "search" ? (
-            <SearchView
-              key={`search ${activeId}`}
-              route={route}
-              places={places}
-              showLocations={showLocations}
-            />
-          ) : route?.kind === "downloads" ? (
-            <DownloadsView key={`downloads ${activeId}`} source={route.source} />
-          ) : folder ? (
-            <Explorer key={`folder ${activeId}`} folder={folder} />
-          ) : (
-            <Home places={places} retry={retryPlaces} />
-          )}
-          <NoticeBar />
+          <div className="flex min-h-0 flex-1">
+            {panes.map((pane, index) => (
+              <section
+                key={index}
+                aria-label={split ? (index === 0 ? "Left side" : "Right side") : undefined}
+                data-pane={pane === explorer ? "active" : "other"}
+                onFocusCapture={() => {
+                  focusPane(pane);
+                }}
+                onMouseDownCapture={() => {
+                  focusPane(pane);
+                }}
+                className={`@container flex min-w-0 flex-1 flex-col ${
+                  index > 0 ? "border-l border-border-strong" : ""
+                } ${split && pane === explorer ? "shadow-[inset_0_2px_0_var(--accent-solid)]" : ""}`}
+              >
+                <PaneContext value={index}>
+                  <ExplorerContext value={pane}>
+                    <Pane
+                      split={split}
+                      tabId={tabId}
+                      places={places}
+                      retryPlaces={retryPlaces}
+                      editing={editing === pane}
+                      setEditing={(next) => {
+                        setEditing(next ? pane : null);
+                      }}
+                      canToggleSidebar={!narrow && index === 0}
+                      showLocations={showLocations}
+                    />
+                  </ExplorerContext>
+                </PaneContext>
+              </section>
+            ))}
+          </div>
           <OperationBar showDetails={showActivity} />
-          {route?.kind !== "home" && (route?.kind !== "downloads" || following) && (
-            <StatusBar showLocations={showLocations} />
-          )}
         </div>
       </div>
       <OperationDialogs />
@@ -285,8 +357,8 @@ function Shell({ api, host }: { api: NexusApi; host: WindowApi }) {
 }
 
 function ActiveTab({ children }: { children: ReactNode }) {
-  const explorer = useTabs((s) => s.tabs.find((tab) => tab.id === s.activeId)?.explorer);
-  return <ExplorerContext value={explorer ?? null}>{children}</ExplorerContext>;
+  const { explorer } = useTabs(activeTab);
+  return <ExplorerContext value={explorer}>{children}</ExplorerContext>;
 }
 
 export function App({ api, host }: { api: NexusApi; host: WindowApi }) {

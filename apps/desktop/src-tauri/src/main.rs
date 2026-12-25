@@ -128,6 +128,7 @@ fn main() {
             commands::assign_source,
             commands::preview_rule,
             commands::watch_folder,
+            commands::transfer_entries,
             commands::shell_action,
         ])
         .run(context)

@@ -8,7 +8,7 @@ import type {
   OperationEvent,
 } from "../ipc/types";
 import type { ExplorerStore, ReadyFolder } from "./explorer";
-import type { TabsStore } from "./tabs";
+import { activeTab, otherFolder, type TabsStore } from "./tabs";
 
 interface PendingDeletion {
   listingId: number;
@@ -34,6 +34,8 @@ export interface OperationsState {
   checkClipboard: () => Promise<void>;
   copy: (cut: boolean) => Promise<void>;
   paste: () => Promise<void>;
+  /** Copies or moves the selection to the folder in the other pane. */
+  sendToOtherPane: (move: boolean) => Promise<void>;
   remove: (permanent: boolean) => Promise<void>;
   answerDeletion: (confirmed: boolean) => Promise<void>;
   createFolder: () => Promise<void>;
@@ -49,10 +51,11 @@ export interface OperationsState {
 
 export type OperationsStore = StoreApi<OperationsState>;
 
-interface Paste {
+interface Transfer {
   id: Promise<number>;
-  sequence: number;
-  listingId: number;
+  start: (allowHydration: boolean) => Promise<number>;
+  /** Runs after everything was moved. */
+  moved: (() => Promise<void>) | undefined;
 }
 
 export function createOperationsStore(api: NexusApi, tabs: TabsStore): OperationsStore {
@@ -61,13 +64,10 @@ export function createOperationsStore(api: NexusApi, tabs: TabsStore): Operation
     let undoable: number[] = [];
     /** Undo operations, with what they undo. */
     const undoing = new Map<number, number>();
-    let pastes: Paste[] = [];
+    let transfers: Transfer[] = [];
 
     function explorer(): ExplorerStore {
-      const { tabs: all, activeId } = tabs.getState();
-      const active = all.find((tab) => tab.id === activeId);
-      if (!active) throw new Error("There is always an active tab");
-      return active.explorer;
+      return activeTab(tabs.getState()).explorer;
     }
 
     /** The folder to work in. A new action replaces the last result. */
@@ -97,19 +97,19 @@ export function createOperationsStore(api: NexusApi, tabs: TabsStore): Operation
 
     function showChanges(operation: Operation, folders: string[], created: string[]) {
       const changed = new Set(folders.map((folder) => folder.toLowerCase()));
-      const { tabs: all, activeId } = tabs.getState();
-      for (const { id, explorer } of all) {
-        const { folder, reload } = explorer.getState();
+      const inUse = explorer();
+      for (const pane of tabs.getState().tabs.flatMap((tab) => tab.panes)) {
+        const { folder, reload } = pane.getState();
         if (folder?.status !== "ready" || !changed.has(folder.info.path.toLowerCase())) continue;
-        void reload(created, operation.kind === "createFolder" && id === activeId);
+        void reload(created, operation.kind === "createFolder" && pane === inUse);
       }
     }
 
-    /** Follows up on a paste: asks before downloading, or forgets a cut. */
-    async function finishPaste(operation: Operation) {
-      for (const paste of pastes) {
-        if ((await paste.id.catch(() => null)) !== operation.id) continue;
-        pastes = pastes.filter((other) => other !== paste);
+    /** Follows up on a transfer: asks before downloading, or forgets a cut. */
+    async function finishTransfer(operation: Operation) {
+      for (const transfer of transfers) {
+        if ((await transfer.id.catch(() => null)) !== operation.id) continue;
+        transfers = transfers.filter((other) => other !== transfer);
         if (operation.failures[0]?.error.code === "HYDRATION_REQUIRED" && operation.doneItems === 0) {
           set({ outcome: null });
           explorer()
@@ -122,25 +122,28 @@ export function createOperationsStore(api: NexusApi, tabs: TabsStore): Operation
                 label: "Download and continue",
                 run: () => {
                   explorer().getState().dismissNotice();
-                  void startPaste(paste.listingId, paste.sequence, true);
+                  void startTransfer(transfer.start, transfer.moved, true);
                 },
               },
             });
         } else if (operation.kind === "move" && operation.state === "succeeded") {
-          await api.clearClipboard(paste.sequence).catch(() => undefined);
-          await get().checkClipboard();
+          await transfer.moved?.();
         }
         return;
       }
     }
 
-    async function startPaste(listingId: number, sequence: number, allowHydration: boolean) {
-      const id = api.paste({ listingId, allowHydration, sequence });
-      pastes.push({ id, sequence, listingId });
+    async function startTransfer(
+      start: Transfer["start"],
+      moved?: () => Promise<void>,
+      allowHydration = false,
+    ) {
+      const id = start(allowHydration);
+      transfers.push({ id, start, moved });
       try {
         await id;
       } catch (error) {
-        pastes = pastes.filter((paste) => paste.id !== id);
+        transfers = transfers.filter((transfer) => transfer.id !== id);
         report(error);
       }
     }
@@ -164,7 +167,7 @@ export function createOperationsStore(api: NexusApi, tabs: TabsStore): Operation
       undoing.delete(operation.id);
       if (original !== undefined && operation.failed > 0) undoable.push(original);
       showChanges(operation, folders, created);
-      void finishPaste(operation);
+      void finishTransfer(operation);
     }
 
     async function deleteEntries(listingId: number, entryIds: number[], permanent: boolean) {
@@ -206,7 +209,25 @@ export function createOperationsStore(api: NexusApi, tabs: TabsStore): Operation
         if (!folder) return;
         await get().checkClipboard();
         const { clipboard } = get();
-        if (clipboard) await startPaste(folder.listingId, clipboard.sequence, false);
+        if (!clipboard) return;
+        const { listingId } = folder;
+        const { sequence } = clipboard;
+        await startTransfer(
+          (allowHydration) => api.paste({ listingId, allowHydration, sequence }),
+          async () => {
+            await api.clearClipboard(sequence).catch(() => undefined);
+            await get().checkClipboard();
+          },
+        );
+      },
+      sendToOtherPane: async (move) => {
+        const selection = selected();
+        const target = otherFolder(activeTab(tabs.getState()));
+        if (!selection || !target) return;
+        const { listingId } = target;
+        await startTransfer((allowHydration) =>
+          api.transferEntries({ selection, listingId, move, allowHydration }),
+        );
       },
       remove: async (permanent) => {
         const selection = selected();

@@ -4,7 +4,7 @@ import type { ComponentProps } from "react";
 interface Props extends Omit<ComponentProps<"button">, "children"> {
   icon: LucideIcon;
   label: string;
-  shortcut?: string;
+  shortcut?: string | undefined;
 }
 
 /** Passes unknown props on, so it can be the trigger of a menu. */

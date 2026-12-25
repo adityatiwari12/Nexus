@@ -19,6 +19,8 @@ export function useApi(): NexusApi {
 
 /** The explorer of the active tab. */
 export const ExplorerContext = createContext<ExplorerStore | null>(null);
+/** Which side of a split view this is: 0 or 1. */
+export const PaneContext = createContext(0);
 export const TabsContext = createContext<TabsStore | null>(null);
 
 export function useExplorerStore(): ExplorerStore {

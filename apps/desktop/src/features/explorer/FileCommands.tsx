@@ -1,7 +1,8 @@
 import type { MenuParts } from "../../components/menu";
 import type { ShellAction } from "../../ipc/types";
 import { toNexusError } from "../../ipc/client";
-import { useApi, useExplorer, useExplorerStore, useOperations } from "../../state/context";
+import { activeTab } from "../../state/tabs";
+import { useApi, useExplorer, useExplorerStore, useOperations, useTabs } from "../../state/context";
 
 /** Opens a window of Windows about the selection, or says why not. */
 export function useShellAction(): (action: ShellAction) => void {
@@ -27,6 +28,8 @@ export function SelectionItems({ menu: Menu }: { menu: MenuParts }) {
   const remove = useOperations((s) => s.remove);
   const startRename = useExplorer((s) => s.startRename);
   const shell = useShellAction();
+  const split = useTabs((s) => activeTab(s).panes.length > 1);
+  const send = useOperations((s) => s.sendToOtherPane);
   const only = useExplorer((s) => (s.selection.size === 1 ? [...s.selection][0] : undefined));
   return (
     <>
@@ -36,6 +39,16 @@ export function SelectionItems({ menu: Menu }: { menu: MenuParts }) {
       <Menu.Item shortcut="Ctrl+C" disabled={count === 0} onSelect={() => void copy(false)}>
         Copy
       </Menu.Item>
+      {split && (
+        <>
+          <Menu.Item disabled={count === 0} onSelect={() => void send(false)}>
+            Copy to the other side
+          </Menu.Item>
+          <Menu.Item disabled={count === 0} onSelect={() => void send(true)}>
+            Move to the other side
+          </Menu.Item>
+        </>
+      )}
       <Menu.Separator />
       {only !== undefined && (
         <Menu.Item

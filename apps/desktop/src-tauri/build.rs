@@ -36,6 +36,7 @@ const COMMANDS: &[&str] = &[
     "assign_source",
     "preview_rule",
     "watch_folder",
+    "transfer_entries",
     "shell_action",
 ];
 

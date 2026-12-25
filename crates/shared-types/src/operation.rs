@@ -78,6 +78,21 @@ pub struct PasteRequest {
     pub sequence: Option<u32>,
 }
 
+/// Copies or moves listed entries to the folder of another listing.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[ts(export)]
+pub struct TransferRequest {
+    pub selection: Selection,
+    /// The listing of the folder to put them in.
+    #[ts(type = "number")]
+    pub listing_id: u64,
+    #[serde(rename = "move")]
+    pub is_move: bool,
+    /// The user agreed to download cloud-only files.
+    pub allow_hydration: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[ts(export)]
@@ -254,4 +269,18 @@ pub enum ShellAction {
 pub struct ShellRequest {
     pub selection: Selection,
     pub action: ShellAction,
+}
+
+/// Which folder a pane shows now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[ts(export)]
+pub struct WatchRequest {
+    /// 0 or 1.
+    pub pane: u8,
+    #[ts(type = "number | null")]
+    pub listing_id: Option<u64>,
+    /// Grows with every request. An older one is ignored.
+    #[ts(type = "number")]
+    pub sequence: u64,
 }

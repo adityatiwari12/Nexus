@@ -56,6 +56,8 @@ export type { ShellRequest } from "./bindings/ShellRequest";
 export type { SortDirection } from "./bindings/SortDirection";
 export type { SortKey } from "./bindings/SortKey";
 export type { SourceCount } from "./bindings/SourceCount";
+export type { TransferRequest } from "./bindings/TransferRequest";
 export type { ViewOptions } from "./bindings/ViewOptions";
 export type { Volume } from "./bindings/Volume";
 export type { VolumeKind } from "./bindings/VolumeKind";
+export type { WatchRequest } from "./bindings/WatchRequest";

@@ -34,6 +34,45 @@ async function openDownloads() {
 }
 
 describe("App", () => {
+  it("shows two folders side by side and sends files across", async () => {
+    const user = await openDownloads();
+    await user.keyboard("{Control>}\\{/Control}");
+    const right = await screen.findByRole("region", { name: "Right side" });
+    await user.dblClick(await within(right).findByText("Work"));
+    expect(await within(right).findByText("This folder is empty")).toBeTruthy();
+    const left = screen.getByRole("region", { name: "Left side" });
+    await waitFor(() => {
+      expect(api.watched.get(1)?.listingId).toBe(3);
+    });
+
+    await user.pointer({
+      target: await within(left).findByText("file-4.txt"),
+      keys: "[MouseRight]",
+    });
+    await user.click(await screen.findByRole("menuitem", { name: "Move to the other side" }));
+    const { listingId } = api.watched.get(0) ?? {};
+    expect(api.changes).toEqual([
+      {
+        transfer: {
+          selection: { listingId, entryIds: [4] },
+          listingId: 3,
+          move: true,
+          allowHydration: false,
+        },
+      },
+    ]);
+
+    // Shortcuts act on the side that has the focus, and F6 changes it.
+    expect(left.dataset.pane).toBe("active");
+    await user.keyboard("{F6}");
+    expect(right.dataset.pane).toBe("active");
+    await user.keyboard("{Alt>}{ArrowLeft}{/Alt}");
+    expect(await within(right).findByText("Work")).toBeTruthy();
+    await user.click(within(left).getByRole("button", { name: "Close this side" }));
+    expect(screen.queryByRole("region", { name: /side/ })).toBeNull();
+    expect(screen.getByText("Work")).toBeTruthy();
+  });
+
   it("shows real places on Home", async () => {
     render(<App api={api} host={host} />);
     expect(screen.getByRole("heading", { name: "Home" })).toBeTruthy();

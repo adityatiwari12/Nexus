@@ -6,6 +6,7 @@ import {
   memo,
   type MouseEvent,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -36,7 +37,6 @@ import {
   usePreferences,
 } from "../../state/preferences";
 import { FolderItems, SelectionItems, useShellAction } from "./FileCommands";
-import { FILE_LIST_ID } from "./focus";
 import { QuickLook } from "./QuickLook";
 import { RenameInput } from "./RenameInput";
 import { ViewItems } from "./ViewItems";
@@ -81,6 +81,7 @@ const LABELS: Partial<Record<Layout, string>> = {
 };
 
 interface RowProps {
+  id: string;
   index: number;
   entry: Entry | undefined;
   top: number;
@@ -139,12 +140,12 @@ function SourceCell({ source }: { source: FileSource | null }) {
 
 /** Has no handlers: the list listens once for all rows. */
 const Row = memo(function Row(props: RowProps) {
-  const { index, entry, top, height, selected, active, cut, renaming, layout, terms, excerpt } =
+  const { id, index, entry, top, height, selected, active, cut, renaming, layout, terms, excerpt } =
     props;
   return (
     <div
       role="row"
-      id={`row-${index}`}
+      id={id}
       data-index={index}
       aria-rowindex={index + 2}
       aria-selected={selected}
@@ -414,6 +415,8 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
   const shell = useShellAction();
   const cut = useOperations((s) => (s.cut?.listingId === folder.listingId ? s.cut.ids : null));
   const scroller = useRef<HTMLDivElement>(null);
+  const listId = useId();
+  const rowId = (index: number) => `${listId}-${index}`;
   const [menuEntry, setMenuEntry] = useState<Entry | null>(null);
   const [previewing, setPreviewing] = useState(false);
   const [sourcing, setSourcing] = useState<{ selection: Selection; initial: string } | null>(null);
@@ -448,7 +451,10 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
 
   useEffect(() => {
     // Opening a folder removes the focused list; keep the keyboard on it.
-    if (document.activeElement === document.body) scroller.current?.focus();
+    const list = scroller.current;
+    if (document.activeElement === document.body && list?.closest("[data-pane=active]")) {
+      list.focus();
+    }
     if (restored.reveal) virtualizer.scrollToIndex(restored.active);
     store.getState().viewport.reveal = false;
     // Only when the list appears.
@@ -520,7 +526,7 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
 
   /** The Menu key and Shift+F10 open the menu next to the selected row. */
   function openMenuFromKeyboard() {
-    const row = selection.size === 0 ? null : document.getElementById(`row-${active}`);
+    const row = selection.size === 0 ? null : document.getElementById(rowId(active));
     const box = (row ?? scroller.current)?.getBoundingClientRect();
     (row ?? scroller.current)?.dispatchEvent(
       new globalThis.MouseEvent("contextmenu", {
@@ -615,13 +621,13 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
       trigger={
         <div
           ref={scroller}
-          id={FILE_LIST_ID}
+          data-spot="files"
           role="grid"
           aria-label={LABELS[layout] ?? `Files in ${folder.info.name}`}
           aria-rowcount={folder.total + 1}
           aria-colcount={columns.length}
           aria-multiselectable
-          aria-activedescendant={active >= first && active <= last ? `row-${active}` : undefined}
+          aria-activedescendant={active >= first && active <= last ? rowId(active) : undefined}
           tabIndex={0}
           onKeyDown={onKeyDown}
           onMouseDown={(event) => {
@@ -680,6 +686,7 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
               return (
                 <Row
                   key={row.key}
+                  id={rowId(row.index)}
                   index={row.index}
                   entry={entry}
                   top={row.start - HEADER_HEIGHT}

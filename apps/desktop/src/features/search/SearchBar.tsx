@@ -3,7 +3,6 @@ import { useEffect, useRef } from "react";
 import { useExplorer } from "../../state/context";
 import type { Route } from "../../state/explorer";
 import { focusFileList } from "../explorer/focus";
-import { SEARCH_ID } from "./focus";
 
 const MAX_LENGTH = 512;
 
@@ -29,7 +28,7 @@ export function SearchBar({ route }: { route: Extract<Route, { kind: "search" }>
       />
       <input
         ref={input}
-        id={SEARCH_ID}
+        data-spot="search"
         type="text"
         role="searchbox"
         aria-label="Search"

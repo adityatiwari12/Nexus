@@ -4,6 +4,7 @@ import {
   ArrowUp,
   ChevronRight,
   ClipboardPaste,
+  Columns2,
   Copy,
   FolderPlus,
   ListFilter,
@@ -19,15 +20,23 @@ import {
 import { Fragment, useEffect, useLayoutEffect, useRef } from "react";
 import { DropdownMenu, dropdownParts } from "../../components/menu";
 import { IconButton } from "../../components/IconButton";
-import { useDownloads, useExplorer, useExplorerStore, useOperations } from "../../state/context";
+import {
+  useDownloads,
+  useExplorer,
+  useExplorerStore,
+  useOperations,
+  useTabs,
+} from "../../state/context";
 import { lastName, parentPath } from "../../state/explorer";
 import { usePreferences } from "../../state/preferences";
 import { ViewItems } from "../explorer/ViewItems";
 import { openSearch } from "../search/focus";
 import { SearchBar } from "../search/SearchBar";
-import { focusFileList, FOLDER_FILTER_ID } from "../explorer/focus";
+import { focusFileList } from "../explorer/focus";
 
 interface Props {
+  /** This is one of two sides. */
+  split: boolean;
   editing: boolean;
   setEditing: (editing: boolean) => void;
   canToggleSidebar: boolean;
@@ -146,7 +155,7 @@ function FolderFilter() {
   const filter = useExplorer((s) => s.view.filter);
   const setFilter = useExplorer((s) => s.setFilter);
   return (
-    <div className="relative w-52 shrink max-[800px]:w-36">
+    <div className="relative w-52 shrink @max-[600px]:w-28">
       <ListFilter
         size={14}
         strokeWidth={1.75}
@@ -154,7 +163,7 @@ function FolderFilter() {
         className="absolute top-[7px] left-2.5 text-muted"
       />
       <input
-        id={FOLDER_FILTER_ID}
+        data-spot="filter"
         type="text"
         role="searchbox"
         aria-label="Filter this folder"
@@ -205,7 +214,7 @@ function FileCommands() {
   const remove = useOperations((s) => s.remove);
   const none = count === 0;
   return (
-    <div className="mr-2 flex shrink-0 items-center gap-0.5 max-[960px]:hidden">
+    <div className="mr-2 flex shrink-0 items-center gap-0.5 @max-[760px]:hidden">
       {inFolder && (
         <IconButton
           icon={FolderPlus}
@@ -257,13 +266,15 @@ function FileCommands() {
   );
 }
 
-export function Toolbar({ editing, setEditing, canToggleSidebar }: Props) {
+export function Toolbar({ split, editing, setEditing, canToggleSidebar }: Props) {
   const history = useExplorer((s) => s.history);
   const canGoUp = useExplorer((s) => parentPath(s.folder) !== null);
   const back = useExplorer((s) => s.back);
   const forward = useExplorer((s) => s.forward);
   const up = useExplorer((s) => s.up);
   const refresh = useExplorer((s) => s.refresh);
+  const toggleSplit = useTabs((s) => s.toggleSplit);
+  const closePane = useTabs((s) => s.closePane);
   const toggleSidebar = usePreferences((s) => s.toggleSidebar);
   const route = history.entries[history.index];
   const inFolder = route?.kind === "folder";
@@ -330,7 +341,7 @@ export function Toolbar({ editing, setEditing, canToggleSidebar }: Props) {
           onClick={() => {
             openSearch(explorer);
           }}
-          className="mr-1"
+          className={`mr-1 ${split ? "@max-[480px]:hidden" : ""}`}
         />
       )}
       {(inFolder || showsDownloads || (route?.kind === "search" && results)) && (
@@ -342,13 +353,22 @@ export function Toolbar({ editing, setEditing, canToggleSidebar }: Props) {
             label="Refresh"
             shortcut="F5"
             onClick={() => void refresh()}
-            className="ml-1"
+            className={`ml-1 ${split ? "@max-[480px]:hidden" : ""}`}
           />
           <DropdownMenu trigger={<IconButton icon={SlidersHorizontal} label="View options" />}>
             <ViewItems menu={dropdownParts} />
           </DropdownMenu>
         </>
       )}
+      <IconButton
+        icon={split ? X : Columns2}
+        label={split ? "Close this side" : "Show two folders side by side"}
+        shortcut={split ? undefined : "Ctrl+\\"}
+        onClick={() => {
+          if (split) closePane(explorer);
+          else toggleSplit();
+        }}
+      />
     </div>
   );
 }

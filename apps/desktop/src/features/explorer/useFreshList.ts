@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useContext, useEffect, useRef } from "react";
 import type { StoreApi } from "zustand/vanilla";
-import { useApi, useExplorer, useExplorerStore } from "../../state/context";
+import { PaneContext, useApi, useExplorer, useExplorerStore } from "../../state/context";
 
 /** Lists are read again at most this often while files change. */
 const REFRESH_INTERVAL = 1000;
@@ -71,9 +71,13 @@ export function useFreshList<T>(
   useRefreshOn(subscribe);
 }
 
+/** The engine may handle requests out of order; the latest one counts. */
+let requests = 0;
+
 /** Follows changes that any program makes in the folder on screen. */
 export function useLiveFolder() {
   const api = useApi();
+  const pane = useContext(PaneContext);
   const listingId = useExplorer((s) =>
     s.folder?.status === "ready" && s.folder.layout === "folder" ? s.folder.listingId : null,
   );
@@ -88,9 +92,17 @@ export function useLiveFolder() {
   useEffect(() => {
     // Without it the folder is as fresh as the last refresh.
     api
-      .watchFolder(0, listingId, () => {
+      .watchFolder({ pane, listingId, sequence: ++requests }, () => {
         notify.current();
       })
       .catch(() => undefined);
-  }, [api, listingId]);
+  }, [api, pane, listingId]);
+  useEffect(
+    () => () => {
+      api
+        .watchFolder({ pane, listingId: null, sequence: ++requests }, () => undefined)
+        .catch(() => undefined);
+    },
+    [api, pane],
+  );
 }

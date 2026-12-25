@@ -15,7 +15,8 @@ use nexus_shared_types::{
     EntryIdsRequest, EntryPosition, EntryRef, ErrorCode, ExcerptsRequest, IndexChange, IndexStatus,
     ListRequest, LocateRequest, Location, NexusError, OpenRequest, Operation, OperationEvent,
     PageRequest, PasteRequest, Places, Preview, PreviewRequest, RenameRequest, ResolveRequest,
-    RulePreview, SearchPage, SearchRequest, Selection, ShellAction, ShellRequest,
+    RulePreview, SearchPage, SearchRequest, Selection, ShellAction, ShellRequest, TransferRequest,
+    WatchRequest,
 };
 use tauri::{
     State, WebviewWindow, async_runtime,
@@ -220,6 +221,28 @@ pub async fn paste(
             TransferMode::Copy
         };
         operations.transfer(mode, found.paths, folder, request.allow_hydration)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn transfer_entries(
+    engine: Engine<'_>,
+    files: State<'_, Files>,
+    request: TransferRequest,
+) -> Result<i64, NexusError> {
+    let engine = Arc::clone(&engine);
+    let operations = files.inner().clone()?;
+    blocking(move || {
+        let folder = engine.folder(request.listing_id)?;
+        let targets = engine.targets(&request.selection)?;
+        let paths = targets.into_iter().map(|target| target.path).collect();
+        let mode = if request.is_move {
+            TransferMode::Move
+        } else {
+            TransferMode::Copy
+        };
+        operations.transfer(mode, paths, folder, request.allow_hydration)
     })
     .await
 }
@@ -572,18 +595,17 @@ pub async fn preview_rule(
 pub async fn watch_folder(
     engine: Engine<'_>,
     live: State<'_, Arc<LiveFolders>>,
-    pane: u8,
-    listing_id: Option<u64>,
+    request: WatchRequest,
     events: Channel<()>,
 ) -> Result<(), NexusError> {
     let (engine, live) = (Arc::clone(&engine), Arc::clone(&live));
     blocking(move || {
-        let folder = listing_id.map(|id| engine.folder(id)).transpose()?;
+        let folder = request.listing_id.map(|id| engine.folder(id)).transpose()?;
         let notify = move || {
             // Fails only when the window is gone.
             let _ = events.send(());
         };
-        live.follow(pane & 1, folder, Box::new(notify));
+        live.follow(request.pane & 1, request.sequence, folder, Box::new(notify));
         Ok(())
     })
     .await
