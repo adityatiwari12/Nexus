@@ -11,6 +11,6 @@ export type OperationEvent = { "type": "changed", operation: Operation,
  */
 folders: Array<string>, 
 /**
- * Names of items that now exist in the destination, up to a limit.
+ * Names of new items. Empty if there are too many to list.
  */
 created: Array<string>, } | { "type": "closeRequested" };

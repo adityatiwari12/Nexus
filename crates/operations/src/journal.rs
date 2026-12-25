@@ -146,8 +146,6 @@ impl Journal {
         db.busy_timeout(Duration::from_secs(5))?;
         db.pragma_update(None, "journal_mode", "WAL")?;
         db.pragma_update(None, "foreign_keys", true)?;
-        // Every intent reaches the disk before the files are touched.
-        db.pragma_update(None, "synchronous", "FULL")?;
 
         let transaction = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let version: i64 = transaction.query_row("PRAGMA user_version", [], |row| row.get(0))?;
@@ -213,6 +211,11 @@ impl Journal {
 
     /// Records the intent. Returns the operation's identifier.
     pub fn begin(&mut self, operation: &Operation, sources: &[PathBuf]) -> Result<i64> {
+        // The intent reaches the disk before the files are touched. Progress
+        // survives a crash of Nexus either way. After a power failure the
+        // latest progress may be missing, and the operation then counts as
+        // interrupted, so it need not wait for the disk after every item.
+        self.db.pragma_update(None, "synchronous", "FULL")?;
         let transaction = self.db.transaction()?;
         transaction.execute(
             "INSERT INTO operations
@@ -239,6 +242,7 @@ impl Journal {
             }
         }
         transaction.commit()?;
+        self.db.pragma_update(None, "synchronous", "NORMAL")?;
         Ok(id)
     }
 

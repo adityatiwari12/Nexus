@@ -195,7 +195,7 @@ pub struct Operation {
     pub state: OperationState,
     /// Name of the first item, for display.
     pub name: String,
-    /// Name of the destination folder, for copies and moves.
+    /// Name of the destination folder, or the new name of a renamed item.
     pub destination: Option<String>,
     pub total_items: u32,
     pub done_items: u32,
@@ -230,7 +230,7 @@ pub enum OperationEvent {
         operation: Box<Operation>,
         /// Folders whose contents changed. Set once the operation finishes.
         folders: Vec<String>,
-        /// Names of items that now exist in the destination, up to a limit.
+        /// Names of new items. Empty if there are too many to list.
         created: Vec<String>,
     },
     /// The window was asked to close while operations are running.

@@ -13,7 +13,7 @@ export type Operation = { id: number, kind: OperationKind, state: OperationState
  */
 name: string, 
 /**
- * Name of the destination folder, for copies and moves.
+ * Name of the destination folder, or the new name of a renamed item.
  */
 destination: string | null, totalItems: number, doneItems: number, skipped: number, 
 /**

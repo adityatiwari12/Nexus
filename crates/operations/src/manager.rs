@@ -153,7 +153,7 @@ impl Operations {
     pub fn rename(&self, target: Target, name: String) -> Result<Operation, NexusError> {
         validate_name(&name)?;
         let paths = std::slice::from_ref(&target.path);
-        let job = self.begin(OperationKind::Rename, paths, None)?;
+        let job = self.begin(OperationKind::Rename, paths, Some(name.clone()))?;
         let item = target.into();
         self.now(&job, Work::Rename { item, name })
     }
@@ -370,6 +370,7 @@ impl Shared {
             bin: &*self.bin,
             folders: Default::default(),
             created: Vec::new(),
+            appeared: 0,
         };
         if !job.is_cancelled() {
             job.update(|operation| operation.state = OperationState::Running);

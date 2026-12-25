@@ -26,7 +26,7 @@ const MAX_REQUEST_ID_LENGTH: usize = 64;
 /// Longer than any file name, so a longer filter cannot match.
 const MAX_FILTER_LENGTH: usize = 1024;
 const MAX_EARLY_CANCELLATIONS: usize = 64;
-const MAX_LOCATED_NAMES: usize = 1000;
+const MAX_LOCATED_NAMES: usize = 10_000;
 
 /// A validated file, ready to be handed to the Windows shell.
 #[derive(Debug, PartialEq, Eq)]

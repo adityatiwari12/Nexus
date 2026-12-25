@@ -23,8 +23,8 @@ use crate::{
     naming::{Numbering, alternative},
 };
 
-/// Also limits how many names the interface looks up afterwards.
-const MAX_CREATED_NAMES: usize = 1000;
+/// Beyond this, new items are not named one by one: see `created`.
+const MAX_CREATED_NAMES: usize = 10_000;
 const MAX_NAME_ATTEMPTS: u32 = 10_000;
 const ERROR_NOT_SAME_DEVICE: i32 = 17;
 const NEW_FOLDER: &str = "New folder";
@@ -164,7 +164,9 @@ pub struct Run<'a> {
     pub bin: &'a dyn RecycleBin,
     /// Folders whose contents changed.
     pub folders: BTreeSet<PathBuf>,
+    /// Names of new items, or nothing if there are too many to name them all.
     pub created: Vec<String>,
+    pub appeared: usize,
 }
 
 impl Run<'_> {
@@ -247,8 +249,11 @@ impl Run<'_> {
 
     fn appeared(&mut self, path: &Path) {
         self.touched(path);
-        if self.created.len() < MAX_CREATED_NAMES {
+        self.appeared += 1;
+        if self.appeared <= MAX_CREATED_NAMES {
             self.created.push(display_name(path));
+        } else {
+            self.created.clear();
         }
     }
 
