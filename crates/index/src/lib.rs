@@ -6,6 +6,7 @@
 
 mod locations;
 mod query;
+mod storage;
 mod store;
 mod tree;
 mod worker;
@@ -24,7 +25,7 @@ use std::{
 use jiff::ZonedDateTime;
 use nexus_filesystem::{CancelFlag, Found, ms_from_filetime};
 use nexus_search::{Context, MAX_QUERY_LENGTH, Query, parse};
-use nexus_shared_types::{Chip, ErrorCode, IndexStatus, NexusError};
+use nexus_shared_types::{Chip, ErrorCode, IndexStatus, NexusError, StorageReport};
 
 pub use nexus_search::Place;
 use tree::Tree;
@@ -184,6 +185,20 @@ impl Index {
         (0..).zip(tree.records()).filter_map(document).collect()
     }
 
+    /// What takes up space in a folder, or in all searchable places. Nothing
+    /// if the folder is not searchable.
+    pub fn storage(&self, folder: Option<&Path>) -> Option<StorageReport> {
+        let tree = self.shared.tree.read();
+        storage::report(&tree.unwrap_or_else(PoisonError::into_inner), folder)
+    }
+
+    /// Files that could be equal, because they have the same size and at least
+    /// `least` bytes. The largest come first.
+    pub fn same_size(&self, folder: Option<&Path>, least: u64) -> Option<Vec<Vec<Found>>> {
+        let tree = self.shared.tree.read();
+        storage::same_size(&tree.unwrap_or_else(PoisonError::into_inner), folder, least)
+    }
+
     /// Nothing if the file is gone or its drive is not connected.
     pub fn document_path(&self, document: &Document) -> Option<PathBuf> {
         let tree = self.shared.tree.read();
@@ -288,22 +303,9 @@ impl Index {
         outcome.found = matches
             .slots
             .into_iter()
-            .map(|(slot, in_text)| {
-                let record = &tree.records()[slot as usize];
-                let folder = folders
-                    .entry(record.parent)
-                    .or_insert_with(|| tree.path(record.parent).into());
-                Found {
-                    folder: Arc::clone(folder),
-                    name: tree.exact_name(slot),
-                    attributes: record.attributes,
-                    link: record.link,
-                    size: record.size,
-                    modified_ms: ms_from_filetime(record.modified),
-                    created: record.created.cast_unsigned(),
-                    in_text,
-                    source: None,
-                }
+            .map(|(slot, in_text)| Found {
+                in_text,
+                ..found(&tree, slot, &mut folders)
             })
             .collect();
         Ok(outcome)
@@ -317,6 +319,26 @@ impl Drop for Index {
         if let Some(worker) = self.worker.take() {
             let _ = worker.join();
         }
+    }
+}
+
+/// `folders` keeps the paths that many items share.
+fn found(tree: &Tree, slot: u32, folders: &mut HashMap<u32, Arc<Path>>) -> Found {
+    let record = &tree.records()[slot as usize];
+    let folder = folders
+        .entry(record.parent)
+        .or_insert_with(|| tree.path(record.parent).into());
+    Found {
+        folder: Arc::clone(folder),
+        name: tree.exact_name(slot),
+        attributes: record.attributes,
+        link: record.link,
+        size: record.size,
+        modified_ms: ms_from_filetime(record.modified),
+        created: record.created.cast_unsigned(),
+        in_text: false,
+        source: None,
+        group: None,
     }
 }
 

@@ -5,17 +5,19 @@ use std::{io, path::PathBuf, sync::Arc, time::Duration};
 
 use nexus_content::Content;
 use nexus_downloads::Downloads;
+use nexus_duplicates::{Duplicates, LEAST_BYTES};
 use nexus_filesystem::Browser;
 use nexus_index::{Change, Index, Known};
 use nexus_operations::{Operations, TransferMode};
 use nexus_platform_win::FileClipboard;
 use nexus_shared_types::{
-    AssignRequest, ClipboardRequest, ClipboardState, ContentChange, ContentStatus, DeleteRequest,
-    DirectoryPage, DownloadRule, DownloadsChange, DownloadsRequest, DownloadsStatus, DragEvent,
-    DropRequest, EntryIdsRequest, EntryPosition, EntryRef, ErrorCode, ExcerptsRequest, IndexChange,
-    IndexStatus, ListRequest, LocateRequest, Location, NexusError, OpenRequest, Operation,
-    OperationEvent, PageRequest, PasteRequest, Places, Preview, PreviewRequest, RenameRequest,
-    ResolveRequest, RulePreview, SearchPage, SearchRequest, Selection, ShellAction, ShellRequest,
+    AssignRequest, ClipboardRequest, ClipboardState, ContentChange, ContentStatus, CopiesRequest,
+    DeleteRequest, DirectoryPage, DownloadRule, DownloadsChange, DownloadsRequest, DownloadsStatus,
+    DragEvent, DropRequest, DuplicatesChange, DuplicatesRequest, DuplicatesStatus, EntryIdsRequest,
+    EntryPosition, EntryRef, ErrorCode, ExcerptsRequest, IndexChange, IndexStatus, ListRequest,
+    LocateRequest, Location, NexusError, OpenRequest, Operation, OperationEvent, PageRequest,
+    PasteRequest, Places, Preview, PreviewRequest, RenameRequest, ResolveRequest, RulePreview,
+    SearchPage, SearchRequest, Selection, ShellAction, ShellRequest, StorageReport,
     TransferRequest, WatchRequest,
 };
 use tauri::{
@@ -706,4 +708,99 @@ pub async fn drop_files(
         operations.transfer(mode, paths, folder, request.allow_hydration)
     })
     .await
+}
+
+/// What takes up space in a folder, or in all searchable places.
+#[tauri::command]
+pub async fn storage(
+    index: State<'_, Arc<Index>>,
+    folder: Option<String>,
+) -> Result<StorageReport, NexusError> {
+    let index = Arc::clone(&index);
+    blocking(move || {
+        let folder = folder.as_deref().map(nexus_filesystem::parse_user_path);
+        index
+            .storage(folder.transpose()?.as_deref())
+            .ok_or_else(not_searchable)
+    })
+    .await
+}
+
+fn not_searchable() -> NexusError {
+    NexusError::new(
+        ErrorCode::Unsupported,
+        "This folder is not searchable, so Nexus does not know what is in it.",
+    )
+}
+
+/// Sends the state of the comparison now and whenever it changes, until
+/// another caller takes over.
+#[tauri::command]
+pub async fn watch_duplicates(
+    duplicates: State<'_, Arc<Duplicates>>,
+    events: Channel<DuplicatesStatus>,
+) -> Result<(), NexusError> {
+    duplicates.listen(Box::new(move |status| {
+        // Fails only when the window is gone.
+        let _ = events.send(status);
+    }));
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn change_duplicates(
+    index: State<'_, Arc<Index>>,
+    duplicates: State<'_, Arc<Duplicates>>,
+    change: DuplicatesChange,
+) -> Result<(), NexusError> {
+    let (index, duplicates) = (Arc::clone(&index), Arc::clone(&duplicates));
+    blocking(move || match change {
+        DuplicatesChange::Stop => {
+            duplicates.stop();
+            Ok(())
+        }
+        DuplicatesChange::Start { folder } => {
+            let path = folder.as_deref().map(nexus_filesystem::parse_user_path);
+            let candidates = index
+                .same_size(path.transpose()?.as_deref(), LEAST_BYTES)
+                .ok_or_else(not_searchable)?;
+            duplicates
+                .start(folder, candidates)
+                .map_err(|e| NexusError::from_io(&e))
+        }
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn list_duplicates(
+    engine: Engine<'_>,
+    duplicates: State<'_, Arc<Duplicates>>,
+    request: DuplicatesRequest,
+) -> Result<DirectoryPage, NexusError> {
+    let (engine, duplicates) = (Arc::clone(&engine), Arc::clone(&duplicates));
+    blocking(move || {
+        engine.list_found(
+            &request.request_id,
+            &request.view,
+            request.page_size,
+            |cancel| duplicates.files(cancel),
+        )
+    })
+    .await
+}
+
+/// Every listed copy except the oldest of each file.
+#[tauri::command]
+pub async fn extra_copies(
+    engine: Engine<'_>,
+    request: CopiesRequest,
+) -> Result<Vec<u32>, NexusError> {
+    engine.extra_copies(request.listing_id, &request.view)
+}
+
+/// How many files a selection has every copy of.
+#[tauri::command]
+pub async fn whole_groups(engine: Engine<'_>, selection: Selection) -> Result<u32, NexusError> {
+    engine.whole_groups(&selection)
 }

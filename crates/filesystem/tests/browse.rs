@@ -430,6 +430,7 @@ fn found(folder: &Path, name: &str, directory: bool) -> Found {
         created: 7,
         in_text: false,
         source: None,
+        group: None,
     }
 }
 
@@ -506,4 +507,50 @@ fn a_search_can_be_cancelled_before_it_starts() {
         Ok(Vec::new())
     });
     assert_eq!(result.unwrap_err().code, ErrorCode::Cancelled);
+}
+
+#[test]
+fn extra_copies_never_include_the_oldest_of_a_group() {
+    let dir = tempfile::tempdir().unwrap();
+    let browser = Browser::default();
+    let copy = |name: &str, created, group| Found {
+        created,
+        group: Some(group),
+        ..found(dir.path(), name, false)
+    };
+    let view = ViewOptions {
+        sort: SortKey::Relevance,
+        ..VIEW
+    };
+    let page = browser
+        .list_found("d", &view, 200, |_| {
+            Ok(vec![
+                copy("new.txt", 9, 0),
+                copy("old.txt", 3, 0),
+                copy("middle.txt", 5, 0),
+                copy("x.png", 5, 1),
+                copy("y.png", 5, 1),
+            ])
+        })
+        .unwrap();
+    let id = page.listing_id;
+    assert_eq!(browser.extra_copies(id, &view).unwrap(), [0, 2, 4]);
+    // The oldest stays the oldest when a filter hides it.
+    let filtered = ViewOptions {
+        filter: "new".into(),
+        ..view
+    };
+    assert_eq!(browser.extra_copies(id, &filtered).unwrap(), [0]);
+
+    let whole = |entry_ids: &[u32]| {
+        browser
+            .whole_groups(&Selection {
+                listing_id: id,
+                entry_ids: entry_ids.to_vec(),
+            })
+            .unwrap()
+    };
+    assert_eq!(whole(&[0, 2, 4]), 0);
+    assert_eq!(whole(&[0, 1, 2, 4]), 1);
+    assert_eq!(whole(&[0, 1, 2, 3, 4]), 2);
 }

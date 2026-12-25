@@ -73,6 +73,7 @@ mod tests {
             folder: None,
             in_text: false,
             source: None,
+            group: None,
         }
     }
 

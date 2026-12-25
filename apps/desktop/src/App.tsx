@@ -10,6 +10,8 @@ import { OperationDialogs } from "./features/operations/OperationDialogs";
 import { openSearch } from "./features/search/focus";
 import { LocationsDialog } from "./features/search/LocationsDialog";
 import { SearchView } from "./features/search/SearchView";
+import { DuplicatesView } from "./features/storage/DuplicatesView";
+import { StorageView } from "./features/storage/StorageView";
 import { NoticeBar } from "./features/shell/NoticeBar";
 import { Sidebar } from "./features/shell/Sidebar";
 import { StatusBar } from "./features/shell/StatusBar";
@@ -230,6 +232,10 @@ function Pane({ split, tabId, places, retryPlaces, showLocations, ...toolbar }: 
     );
   } else if (route?.kind === "downloads") {
     content = <DownloadsView key={`downloads ${tabId}`} source={route.source} />;
+  } else if (route?.kind === "storage") {
+    content = <StorageView path={route.path} showLocations={showLocations} />;
+  } else if (route?.kind === "duplicates") {
+    content = <DuplicatesView key={`duplicates ${tabId}`} />;
   } else if (folder) {
     content = <Explorer key={`folder ${tabId}`} folder={folder} />;
   } else {
@@ -240,7 +246,7 @@ function Pane({ split, tabId, places, retryPlaces, showLocations, ...toolbar }: 
       <Toolbar key={tabId} split={split} {...toolbar} />
       {content}
       <NoticeBar />
-      {route?.kind !== "home" && (route?.kind !== "downloads" || following) && (
+      {folder && (route?.kind !== "downloads" || following) && (
         <StatusBar showLocations={showLocations} />
       )}
     </>

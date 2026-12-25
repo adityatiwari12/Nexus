@@ -70,6 +70,7 @@ pub struct RawEntry {
     /// Found by its text, not by its name.
     pub in_text: bool,
     pub source: Option<FileSource>,
+    pub group: Option<u32>,
 }
 
 impl RawEntry {
@@ -100,6 +101,7 @@ impl RawEntry {
             folder: None,
             in_text: false,
             source: None,
+            group: None,
         })
     }
 }

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-change-duplicates"
+description = "Enables the change_duplicates command without any pre-configured scope."
+commands.allow = ["change_duplicates"]
+
+[[permission]]
+identifier = "deny-change-duplicates"
+description = "Denies the change_duplicates command without any pre-configured scope."
+commands.deny = ["change_duplicates"]

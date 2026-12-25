@@ -249,6 +249,7 @@ impl Downloads {
                     created: record.key.1.cast_unsigned(),
                     in_text: false,
                     source: record.file_source(),
+                    group: None,
                 })
             })
             .collect()

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-extra-copies"
+description = "Enables the extra_copies command without any pre-configured scope."
+commands.allow = ["extra_copies"]
+
+[[permission]]
+identifier = "deny-extra-copies"
+description = "Denies the extra_copies command without any pre-configured scope."
+commands.deny = ["extra_copies"]

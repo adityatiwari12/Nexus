@@ -58,6 +58,8 @@ pub struct Found {
     pub in_text: bool,
     /// Where it was downloaded from, if that is known and of interest.
     pub source: Option<FileSource>,
+    /// Files of one group have the same content.
+    pub group: Option<u32>,
 }
 
 struct Listing {
@@ -163,6 +165,7 @@ impl Browser {
             folder: Some(found.folder),
             in_text: found.in_text,
             source: found.source,
+            group: found.group,
         });
         let listing = self.store(Snapshot {
             path: None,
@@ -260,6 +263,49 @@ impl Browser {
         let end = (request.end as usize).min(order.len());
         let start = (request.start as usize).min(end);
         Ok(order[start..end].to_vec())
+    }
+
+    /// Every shown copy except the oldest of each group, which may be hidden.
+    pub fn extra_copies(
+        &self,
+        listing_id: u64,
+        view: &ViewOptions,
+    ) -> Result<Vec<u32>, NexusError> {
+        check(view)?;
+        let listing = self.listing(listing_id)?;
+        let entries = &listing.snapshot.entries;
+        let mut oldest: HashMap<u32, u32> = HashMap::new();
+        for (id, entry) in (0..).zip(entries) {
+            let Some(group) = entry.group else { continue };
+            let kept = oldest.entry(group).or_insert(id);
+            if entry.created < entries[*kept as usize].created {
+                *kept = id;
+            }
+        }
+        let is_extra = |id: &u32| {
+            let group = entries[*id as usize].group;
+            group.is_some_and(|group| oldest.get(&group) != Some(id))
+        };
+        Ok(listing
+            .order(view)
+            .iter()
+            .copied()
+            .filter(is_extra)
+            .collect())
+    }
+
+    /// How many groups of equal files a selection has every copy of.
+    pub fn whole_groups(&self, selection: &Selection) -> Result<u32, NexusError> {
+        let listing = self.listing(selection.listing_id)?;
+        let entries = &listing.snapshot.entries;
+        let chosen: HashSet<u32> = selection.entry_ids.iter().copied().collect();
+        let mut left: HashMap<u32, bool> = HashMap::new();
+        for (id, entry) in (0..).zip(entries) {
+            if let Some(group) = entry.group {
+                *left.entry(group).or_default() |= !chosen.contains(&id);
+            }
+        }
+        Ok(count(left.into_values().filter(|&left| !left).count()))
     }
 
     /// Finds entries by name. Names that are not in the view are left out.
@@ -411,5 +457,6 @@ fn to_entry(id: u32, raw: &RawEntry) -> Entry {
         cloud_only: scan::is_cloud_only(raw.attributes),
         in_text: raw.in_text,
         source: raw.source.clone(),
+        group: raw.group,
     }
 }

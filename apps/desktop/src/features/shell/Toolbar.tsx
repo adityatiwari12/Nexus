@@ -135,6 +135,8 @@ function Breadcrumbs({ edit }: { edit: () => void }) {
           <span className="truncate px-1.5 font-semibold">
             {route?.kind === "folder" && lastName(route.path)}
             {route?.kind === "downloads" && "Sources"}
+            {route?.kind === "storage" && "Storage"}
+            {route?.kind === "duplicates" && "Duplicates"}
           </span>
         )}
       </nav>

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-whole-groups"
+description = "Enables the whole_groups command without any pre-configured scope."
+commands.allow = ["whole_groups"]
+
+[[permission]]
+identifier = "deny-whole-groups"
+description = "Denies the whole_groups command without any pre-configured scope."
+commands.deny = ["whole_groups"]

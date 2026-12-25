@@ -46,12 +46,14 @@ import { ViewItems } from "./ViewItems";
 const HEADER_HEIGHT = 30;
 /** How far the pointer moves before a click becomes a drag. */
 const DRAG_DISTANCE = 5;
+const FOUND_GRID =
+  "grid grid-cols-[minmax(min(150px,var(--column-name)),var(--column-name))_minmax(min(100px,var(--column-folder)),var(--column-folder))_minmax(min(90px,var(--column-modified)),var(--column-modified))_minmax(64px,var(--column-type))_minmax(72px,var(--column-size))_1fr] items-center";
 /** Columns shrink before the window scrolls; spare width stays at the end. */
 const GRIDS: Record<Layout, string> = {
   folder:
     "grid grid-cols-[minmax(min(150px,var(--column-name)),var(--column-name))_minmax(min(150px,var(--column-modified)),var(--column-modified))_minmax(72px,var(--column-type))_minmax(72px,var(--column-size))_1fr] items-center",
-  search:
-    "grid grid-cols-[minmax(min(150px,var(--column-name)),var(--column-name))_minmax(min(100px,var(--column-folder)),var(--column-folder))_minmax(min(90px,var(--column-modified)),var(--column-modified))_minmax(64px,var(--column-type))_minmax(72px,var(--column-size))_1fr] items-center",
+  search: FOUND_GRID,
+  duplicates: FOUND_GRID,
   downloads:
     "grid grid-cols-[minmax(min(150px,var(--column-name)),var(--column-name))_minmax(min(100px,var(--column-source)),var(--column-source))_minmax(min(90px,var(--column-modified)),var(--column-modified))_minmax(64px,var(--column-type))_minmax(72px,var(--column-size))_1fr] items-center",
 };
@@ -69,9 +71,12 @@ const COMMON_COLUMNS: ColumnInfo[] = [
   { key: "size", label: "Size" },
 ];
 
+const FOUND_COLUMNS = COMMON_COLUMNS.toSpliced(1, 0, { key: "folder", label: "Folder" });
+
 const COLUMNS: Record<Layout, ColumnInfo[]> = {
   folder: COMMON_COLUMNS,
-  search: COMMON_COLUMNS.toSpliced(1, 0, { key: "folder", label: "Folder" }),
+  search: FOUND_COLUMNS,
+  duplicates: FOUND_COLUMNS,
   downloads: COMMON_COLUMNS.toSpliced(1, 0, { key: "source", label: "Source" }),
 };
 
@@ -82,6 +87,7 @@ const sortKeyOf = (column: Column): SortKey | null =>
 const LABELS: Partial<Record<Layout, string>> = {
   search: "Search results",
   downloads: "Downloads",
+  duplicates: "Files with copies",
 };
 
 interface RowProps {
@@ -101,6 +107,8 @@ interface RowProps {
   excerpt: string | undefined;
   /** The folder that takes files dropped on the row. */
   drop: string | undefined;
+  /** A line above the row keeps copies of different files apart. */
+  divided: boolean;
 }
 
 function Marked({ name, terms }: { name: string; terms: readonly string[] }) {
@@ -158,7 +166,7 @@ const Row = memo(function Row(props: RowProps) {
       aria-selected={selected}
       className={`absolute inset-x-2 rounded-row ${GRIDS[layout]} ${
         selected ? "bg-selected-inactive group-focus/list:bg-selected" : "hover:bg-hover"
-      } ${active ? "outline-offset-[-1px] outline-focus group-focus-visible/list:outline" : ""}`}
+      } ${props.divided ? "border-t border-border-strong" : ""} ${active ? "outline-offset-[-1px] outline-focus group-focus-visible/list:outline" : ""}`}
       style={{ height, top }}
     >
       {entry ? (
@@ -193,7 +201,9 @@ const Row = memo(function Row(props: RowProps) {
               />
             )}
           </div>
-          {layout === "search" && <FolderCell path={entry.folder ?? ""} />}
+          {(layout === "search" || layout === "duplicates") && (
+            <FolderCell path={entry.folder ?? ""} />
+          )}
           {layout === "downloads" && <SourceCell source={entry.source} />}
           <div role="gridcell" className={CELL}>
             {formatDate(entry.modifiedMs)}
@@ -258,6 +268,12 @@ function ColumnHeader({ column: { key, label }, onPreview }: HeaderProps) {
   );
 }
 
+/** Whether a row is the first copy of a file. */
+function startsGroup(folder: ReadyFolder, index: number): boolean {
+  const group = entryAt(folder, index)?.group ?? null;
+  return index > 0 && group !== null && entryAt(folder, index - 1)?.group !== group;
+}
+
 function copy(text: string) {
   void navigator.clipboard.writeText(text);
 }
@@ -273,7 +289,7 @@ function EntryMenu({ folder, entry, onPreview, onSetSource }: EntryMenuProps) {
   const several = useExplorer((s) => s.selection.size > 1);
   const activate = useExplorer((s) => s.activate);
   const openInBackground = useTabs((s) => s.openInBackground);
-  const showInFolder = useExplorer((s) => s.showInFolder);
+  const reveal = useExplorer((s) => s.reveal);
   const shell = useShellAction();
   // These act on the clicked item, so they would mislead for a selection.
   const setSource = folder.layout === "downloads" && (
@@ -319,8 +335,10 @@ function EntryMenu({ folder, entry, onPreview, onSetSource }: EntryMenuProps) {
           Open in new tab
         </Menu.Item>
       )}
-      {entry.folder !== null && (
-        <Menu.Item onSelect={() => void showInFolder(entry)}>Show in folder</Menu.Item>
+      {folder.layout !== "folder" && (
+        <Menu.Item onSelect={() => void reveal(entry.folder ?? "", entry.name)}>
+          Show in folder
+        </Menu.Item>
       )}
       {entry.kind === "directory" && !entry.link && <SearchItems path={pathOf(folder, entry)} />}
       <Menu.Separator />
@@ -735,6 +753,7 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
                   layout={layout}
                   terms={terms}
                   excerpt={entry && excerpts.get(entry.id)}
+                  divided={startsGroup(folder, row.index)}
                   drop={entry?.kind === "directory" ? pathOf(folder, entry) : undefined}
                   renaming={entry !== undefined && entry.id === renamingId}
                 />

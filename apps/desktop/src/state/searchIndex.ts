@@ -3,6 +3,8 @@ import { toNexusError, type NexusApi } from "../ipc/client";
 import type {
   ContentChange,
   ContentStatus,
+  DuplicatesChange,
+  DuplicatesStatus,
   IndexChange,
   IndexRoot,
   IndexStatus,
@@ -18,6 +20,9 @@ export interface IndexState {
   /** The search for text in documents. Null until the engine has answered. */
   content: ContentStatus | null;
   changeContent: (change: ContentChange) => Promise<NexusError | null>;
+  /** The search for equal files. Null until the engine has answered. */
+  duplicates: DuplicatesStatus | null;
+  changeDuplicates: (change: DuplicatesChange) => Promise<NexusError | null>;
 }
 
 export type IndexStore = StoreApi<IndexState>;
@@ -40,11 +45,16 @@ export function createIndexStore(api: NexusApi): IndexStore {
         api.watchContent((content) => {
           set({ content });
         }),
+        api.watchDuplicates((duplicates) => {
+          set({ duplicates });
+        }),
       ]);
     },
     change: (change) => refusal(api.changeIndex(change)),
     content: null,
     changeContent: (change) => refusal(api.changeContent(change)),
+    duplicates: null,
+    changeDuplicates: (change) => refusal(api.changeDuplicates(change)),
   }));
 }
 

@@ -38,4 +38,9 @@ inText: boolean,
 /**
  * Where it was downloaded from. Only set in the list of downloads.
  */
-source: FileSource | null, };
+source: FileSource | null, 
+/**
+ * Files of one group have the same content. Only set in the list of
+ * duplicates.
+ */
+group: number | null, };

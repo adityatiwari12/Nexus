@@ -68,6 +68,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "arrayvec"
+version = "0.7.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d"
+
+[[package]]
 name = "async-channel"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -168,6 +174,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "96a7139abd3d9cebf8cd6f920a389cf3dc9576172e32f4563f188cae3c3eb019"
 dependencies = [
  "crunchy",
+]
+
+[[package]]
+name = "blake3"
+version = "1.8.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "68fe79e887dd9b3d00ffb29973ff39df3d99b81e6fefbde49636989bd56264d6"
+dependencies = [
+ "arrayvec",
+ "cc",
+ "cfg-if",
+ "constant_time_eq",
+ "cpufeatures 0.3.2",
 ]
 
 [[package]]
@@ -2243,6 +2262,7 @@ version = "0.1.0"
 dependencies = [
  "nexus-content",
  "nexus-downloads",
+ "nexus-duplicates",
  "nexus-extract",
  "nexus-filesystem",
  "nexus-index",
@@ -2271,6 +2291,17 @@ dependencies = [
  "tempfile",
  "url",
  "windows-registry",
+]
+
+[[package]]
+name = "nexus-duplicates"
+version = "0.1.0"
+dependencies = [
+ "blake3",
+ "nexus-filesystem",
+ "nexus-platform-win",
+ "nexus-shared-types",
+ "tempfile",
 ]
 
 [[package]]

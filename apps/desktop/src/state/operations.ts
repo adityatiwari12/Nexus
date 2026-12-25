@@ -7,7 +7,7 @@ import type {
   Operation,
   OperationEvent,
 } from "../ipc/types";
-import type { ExplorerStore, ReadyFolder } from "./explorer";
+import type { ExplorerStore, FolderState, ReadyFolder } from "./explorer";
 import { activeTab, otherFolder, type TabsStore } from "./tabs";
 
 interface PendingDeletion {
@@ -97,11 +97,15 @@ export function createOperationsStore(api: NexusApi, tabs: TabsStore): Operation
       return folder && ids.length > 0 ? { listingId: folder.listingId, entryIds: ids } : null;
     }
 
+    const isGrouped = ({ folder }: { folder: FolderState | null }) =>
+      folder?.status === "ready" && folder.layout === "duplicates";
+
     function showChanges(operation: Operation, folders: string[], created: string[]) {
       const changed = new Set(folders.map((folder) => folder.toLowerCase()));
       const inUse = explorer();
       for (const pane of tabs.getState().tabs.flatMap((tab) => tab.panes)) {
         const { folder, reload } = pane.getState();
+        if (isGrouped(pane.getState())) void reload();
         if (folder?.status !== "ready" || !changed.has(folder.info.path.toLowerCase())) continue;
         void reload(created, operation.kind === "createFolder" && pane === inUse);
       }
@@ -172,6 +176,25 @@ export function createOperationsStore(api: NexusApi, tabs: TabsStore): Operation
       void finishTransfer(operation);
     }
 
+    /** Asks before the last copy of a file goes. */
+    function confirmed(files: ExplorerStore, whole: number): Promise<boolean> {
+      return new Promise((resolve) => {
+        files.getState().notify({
+          message:
+            whole === 1
+              ? "The selection has every copy of 1 file, so no copy would stay."
+              : `The selection has every copy of ${whole.toLocaleString("en-US")} files, so no copy would stay.`,
+          confirm: {
+            label: "Remove all copies",
+            run: () => {
+              files.getState().dismissNotice();
+              resolve(true);
+            },
+          },
+        });
+      });
+    }
+
     async function deleteEntries(listingId: number, entryIds: number[], permanent: boolean) {
       try {
         await api.deleteEntries({ selection: { listingId, entryIds }, permanent });
@@ -240,6 +263,11 @@ export function createOperationsStore(api: NexusApi, tabs: TabsStore): Operation
         const folder = currentFolder();
         if (!selection || !folder) return;
         const { listingId, entryIds } = selection;
+        const files = explorer();
+        if (folder.layout === "duplicates") {
+          const whole = await api.wholeGroups(selection).catch(() => 0);
+          if (whole > 0 && !(await confirmed(files, whole))) return;
+        }
         if (!permanent) {
           await deleteEntries(listingId, entryIds, false);
           return;

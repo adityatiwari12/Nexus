@@ -13,6 +13,7 @@ publish = false
 [workspace.dependencies]
 nexus-content = { path = "crates/content" }
 nexus-downloads = { path = "crates/downloads" }
+nexus-duplicates = { path = "crates/duplicates" }
 nexus-extract = { path = "crates/extract" }
 nexus-filesystem = { path = "crates/filesystem" }
 nexus-index = { path = "crates/index" }
@@ -20,6 +21,7 @@ nexus-operations = { path = "crates/operations" }
 nexus-platform-win = { path = "crates/platform-win" }
 nexus-search = { path = "crates/search" }
 nexus-shared-types = { path = "crates/shared-types" }
+blake3 = "1.8.2"
 jiff = "1.1.1"
 memchr = "2.8.0"
 rusqlite = { version = "0.44.0", features = ["bundled"] }

@@ -11,8 +11,12 @@ import type {
   DownloadsChange,
   DownloadsRequest,
   DownloadsStatus,
+  CopiesRequest,
   DragEvent,
   DropRequest,
+  DuplicatesChange,
+  DuplicatesRequest,
+  DuplicatesStatus,
   EntryIdsRequest,
   EntryPosition,
   ExcerptsRequest,
@@ -36,6 +40,7 @@ import type {
   SearchRequest,
   Selection,
   ShellRequest,
+  StorageReport,
   TransferRequest,
   WatchRequest,
 } from "./types";
@@ -94,6 +99,16 @@ export interface NexusApi {
   /** Tells Windows which folder is under the pointer. */
   dragTarget(folder: string | null): Promise<void>;
   dropFiles(request: DropRequest): Promise<number>;
+  /** What takes up space in a folder, or in all searchable places. */
+  storage(folder: string | null): Promise<StorageReport>;
+  /** Like `watchIndex`, for the search for equal files. */
+  watchDuplicates(onStatus: (status: DuplicatesStatus) => void): Promise<void>;
+  changeDuplicates(change: DuplicatesChange): Promise<void>;
+  listDuplicates(request: DuplicatesRequest): Promise<DirectoryPage>;
+  /** Every listed copy except the oldest of each file. */
+  extraCopies(request: CopiesRequest): Promise<number[]>;
+  /** How many files a selection has every copy of. */
+  wholeGroups(selection: Selection): Promise<number>;
   /** Opens a window of Windows about the selection. */
   shellAction(request: ShellRequest): Promise<void>;
 }
@@ -140,6 +155,12 @@ export const tauriApi: NexusApi = {
   watchDrags: (onEvent) => invoke("watch_drags", { events: new Channel(onEvent) }),
   dragTarget: (folder) => invoke("drag_target", { folder }),
   dropFiles: (request) => invoke("drop_files", { request }),
+  storage: (folder) => invoke("storage", { folder }),
+  watchDuplicates: (onStatus) => invoke("watch_duplicates", { events: new Channel(onStatus) }),
+  changeDuplicates: (change) => invoke("change_duplicates", { change }),
+  listDuplicates: (request) => invoke("list_duplicates", { request }),
+  extraCopies: (request) => invoke("extra_copies", { request }),
+  wholeGroups: (selection) => invoke("whole_groups", { selection }),
   shellAction: (request) => invoke("shell_action", { request }),
 };
 

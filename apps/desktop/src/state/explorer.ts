@@ -28,10 +28,13 @@ export type Route =
   /** `scope` is the folder to stay in, or null for all searchable places. */
   | { kind: "search"; text: string; scope: string | null }
   /** `source` is null for all followed downloads, "" for unknown ones. */
-  | { kind: "downloads"; source: string | null };
+  | { kind: "downloads"; source: string | null }
+  /** `path` is null for all searchable places. */
+  | { kind: "storage"; path: string | null }
+  | { kind: "duplicates" };
 
 /** What is shown about entries that come from many folders. */
-export type Layout = "folder" | "search" | "downloads";
+export type Layout = "folder" | "search" | "downloads" | "duplicates";
 
 /** What a search found out besides the entries. */
 export interface SearchDetails {
@@ -94,11 +97,13 @@ export interface ExplorerState {
   search: (text: string, scope?: string | null) => Promise<void>;
   /** Shows downloads, replacing those this tab already shows. */
   showDownloads: (source?: string | null) => Promise<void>;
+  showStorage: (path?: string | null) => Promise<void>;
+  showDuplicates: () => Promise<void>;
   activate: (entry: Entry) => Promise<void>;
   /** Opens a file with its usual program. */
   open: (entry: EntryRef, name: string) => Promise<void>;
-  /** Opens the folder a search result is in and selects it there. */
-  showInFolder: (entry: Entry) => Promise<void>;
+  /** Opens a folder and selects something in it. */
+  reveal: (path: string, name: string) => Promise<void>;
   back: () => Promise<void>;
   forward: () => Promise<void>;
   up: () => Promise<void>;
@@ -216,6 +221,7 @@ type ListRoute = Extract<Route, { kind: Exclude<Layout, "folder"> }>;
 const LIST_ORDERS: Record<ListRoute["kind"], Order> = {
   search: { sort: "relevance", direction: "ascending" },
   downloads: { sort: "modified", direction: "descending" },
+  duplicates: { sort: "relevance", direction: "ascending" },
 };
 
 function isList(route: Route | undefined): route is ListRoute {
@@ -232,6 +238,9 @@ async function readList(
   if (route.kind === "downloads") {
     const page = await api.listDownloads({ ...request, source: route.source });
     return readyFolder(page, route.kind);
+  }
+  if (route.kind === "duplicates") {
+    return readyFolder(await api.listDuplicates(request), route.kind);
   }
   const { text, scope } = route;
   const result = await api.search({ ...request, text, scope });
@@ -275,7 +284,7 @@ export function createExplorerStore(api: NexusApi): ExplorerStore {
       cancelActive();
       const version = resetPages();
       if (isList(route)) return find(route);
-      if (!route || route.kind === "home") {
+      if (!route || route.kind === "home" || route.kind === "storage") {
         setSelection([]);
         set({ folder: null, notice: null });
         return;
@@ -535,12 +544,13 @@ export function createExplorerStore(api: NexusApi): ExplorerStore {
       navigate: (path) => visit({ kind: "folder", path, entry: null }),
       search: (text, scope = null) => replace({ kind: "search", text, scope }),
       showDownloads: (source = null) => replace({ kind: "downloads", source }),
-      showInFolder: async (entry) => {
-        if (entry.folder === null) return;
-        await visit({ kind: "folder", path: entry.folder, entry: null });
+      showStorage: (path = null) => visit({ kind: "storage", path }),
+      showDuplicates: () => replace({ kind: "duplicates" }),
+      reveal: async (path, name) => {
+        await visit({ kind: "folder", path, entry: null });
         const { history, folder } = get();
         const route = history.entries[history.index];
-        if (route?.kind === "folder" && folder?.status === "ready") await reload([entry.name]);
+        if (route?.kind === "folder" && folder?.status === "ready") await reload([name]);
       },
       open: (entry, name) => open(entry, name, false),
       activate: async (entry) => {

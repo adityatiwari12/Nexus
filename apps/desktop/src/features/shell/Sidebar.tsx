@@ -1,4 +1,4 @@
-import { History, House, Inbox, Search, SunMoon } from "lucide-react";
+import { ChartPie, History, House, Inbox, Search, SunMoon } from "lucide-react";
 import { type ReactNode, useRef } from "react";
 import { DropdownMenu, dropdownParts as Menu } from "../../components/menu";
 import { ResizeHandle } from "../../components/ResizeHandle";
@@ -73,6 +73,7 @@ export function Sidebar({ places, collapsed, showActivity }: Props) {
   const currentPath = route?.kind === "folder" ? route.path : null;
   const explorer = useExplorerStore();
   const showDownloads = useExplorer((s) => s.showDownloads);
+  const showStorage = useExplorer((s) => s.showStorage);
   const waiting = useDownloads((s) => s.status?.waiting) ?? 0;
   const searches = usePreferences((s) => s.searches);
   const current = route?.kind === "search" ? { ...route, text: route.text.trim() } : null;
@@ -115,6 +116,13 @@ export function Sidebar({ places, collapsed, showActivity }: Props) {
               ? { count: waiting, label: `${waiting.toLocaleString("en-US")} to review` }
               : undefined
           }
+        />
+        <Item
+          icon={ChartPie}
+          label="Storage"
+          active={route?.kind === "storage" || route?.kind === "duplicates"}
+          collapsed={collapsed}
+          onClick={() => void showStorage()}
         />
         {searches.length > 0 && (
           <Group title="Collections" collapsed={collapsed}>

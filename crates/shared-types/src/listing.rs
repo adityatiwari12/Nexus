@@ -121,6 +121,9 @@ pub struct Entry {
     pub in_text: bool,
     /// Where it was downloaded from. Only set in the list of downloads.
     pub source: Option<FileSource>,
+    /// Files of one group have the same content. Only set in the list of
+    /// duplicates.
+    pub group: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]

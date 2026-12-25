@@ -14,6 +14,7 @@ tauri-build = { version = "2.8.1", features = [] }
 [dependencies]
 nexus-content.workspace = true
 nexus-downloads.workspace = true
+nexus-duplicates.workspace = true
 nexus-extract.workspace = true
 nexus-filesystem.workspace = true
 nexus-index.workspace = true

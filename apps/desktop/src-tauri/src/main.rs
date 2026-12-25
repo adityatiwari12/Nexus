@@ -13,6 +13,7 @@ use drops::Drops;
 use live::LiveFolders;
 use nexus_content::Content;
 use nexus_downloads::{Downloads, Link, host};
+use nexus_duplicates::Duplicates;
 use nexus_filesystem::Browser;
 use nexus_index::{Index, Options, Place};
 use nexus_operations::{Operations, WindowsRecycleBin};
@@ -62,6 +63,7 @@ fn main() {
     tauri::Builder::default()
         .manage(Arc::new(Browser::default()))
         .manage(Arc::new(LiveFolders::default()))
+        .manage(Arc::new(Duplicates::default()))
         .setup(move |app| {
             let drops = Arc::new(Drops::default());
             if let Some(window) = app.get_webview_window("main") {
@@ -144,6 +146,12 @@ fn main() {
             commands::watch_drags,
             commands::drag_target,
             commands::drop_files,
+            commands::storage,
+            commands::watch_duplicates,
+            commands::change_duplicates,
+            commands::list_duplicates,
+            commands::extra_copies,
+            commands::whole_groups,
             commands::shell_action,
         ])
         .run(context)

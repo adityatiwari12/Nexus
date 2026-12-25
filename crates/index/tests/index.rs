@@ -564,3 +564,59 @@ fn sources_match_by_name_folder_or_what_is_known() {
     names.sort();
     assert_eq!(names, ["2.jpg", "3.jpg", "whatsapp 1.jpg"]);
 }
+
+#[test]
+fn reports_what_takes_up_space() {
+    let fixture = Fixture::started(&["a/deep/one.bin", "a/two.bin", "b/three.bin", "four.bin"]);
+    fixture.write("a/deep/one.bin", &"1".repeat(5000));
+    fixture.write("b/three.bin", &"3".repeat(700));
+    fixture.eventually("sizes are known", || {
+        fixture.index().storage(None).unwrap().bytes == 5702
+    });
+    let index = fixture.index();
+    let overview = index.storage(None).unwrap();
+    assert_eq!((overview.files, overview.items.len()), (4, 1));
+
+    let inside = index.storage(Some(&fixture.files())).unwrap();
+    let items: Vec<_> = inside
+        .items
+        .iter()
+        .map(|item| (item.name.as_str(), item.bytes, item.files, item.directory))
+        .collect();
+    assert_eq!(
+        items,
+        [
+            ("a", 5001, 2, true),
+            ("b", 700, 1, true),
+            ("four.bin", 1, 1, false)
+        ]
+    );
+    assert_eq!(inside.parent, None);
+    let deeper = index.storage(Some(&fixture.path("a"))).unwrap();
+    assert_eq!(deeper.parent.as_deref(), fixture.files().to_str());
+    assert!(index.storage(Some(fixture.dir.path())).is_none());
+}
+
+#[test]
+fn groups_files_that_could_be_equal() {
+    let fixture = Fixture::started(&["a/one.bin", "a/two.bin", "b/three.bin"]);
+    for name in ["a/one.bin", "b/three.bin"] {
+        fixture.write(name, &"x".repeat(50));
+    }
+    fixture.write("a/two.bin", &"x".repeat(60));
+    fixture.eventually("sizes are known", || {
+        fixture.index().storage(None).unwrap().bytes == 160
+    });
+    let index = fixture.index();
+    let groups = index.same_size(None, 10).unwrap();
+    let names = |group: &Vec<nexus_filesystem::Found>| {
+        let mut names: Vec<_> = group.iter().map(|f| f.name.clone()).collect();
+        names.sort();
+        names
+    };
+    assert_eq!(groups.len(), 1);
+    assert_eq!(names(&groups[0]), ["one.bin", "three.bin"]);
+    assert!(index.same_size(None, 51).unwrap().is_empty());
+    let inside = index.same_size(Some(&fixture.path("a")), 1).unwrap();
+    assert!(inside.is_empty());
+}

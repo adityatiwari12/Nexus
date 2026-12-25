@@ -10,6 +10,7 @@ mod listing;
 mod operation;
 mod places;
 mod search;
+mod storage;
 
 pub use content::{
     ContentChange, ContentState, ContentStatus, ExcerptsRequest, Preview, PreviewRequest,
@@ -34,4 +35,8 @@ pub use places::{KnownFolder, KnownFolderKind, Places, Volume, VolumeKind};
 pub use search::{
     Chip, ChipChoice, ChipKind, IndexChange, IndexRoot, IndexStatus, RootState, SearchPage,
     SearchRequest,
+};
+pub use storage::{
+    CopiesRequest, DuplicatesChange, DuplicatesRequest, DuplicatesStatus, StorageItem,
+    StorageReport,
 };

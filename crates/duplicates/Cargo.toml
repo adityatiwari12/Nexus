@@ -1,0 +1,21 @@
+[package]
+name = "nexus-duplicates"
+description = "Finds files with the same content"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+blake3.workspace = true
+nexus-filesystem.workspace = true
+nexus-platform-win.workspace = true
+nexus-shared-types.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

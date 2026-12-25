@@ -11,8 +11,12 @@ import type {
   DownloadsChange,
   DownloadsRequest,
   DownloadsStatus,
+  CopiesRequest,
   DragEvent,
   DropRequest,
+  DuplicatesChange,
+  DuplicatesRequest,
+  DuplicatesStatus,
   Entry,
   EntryIdsRequest,
   EntryPosition,
@@ -36,6 +40,7 @@ import type {
   SearchRequest,
   Selection,
   ShellRequest,
+  StorageReport,
   TransferRequest,
   WatchRequest,
 } from "../ipc/types";
@@ -54,6 +59,7 @@ export function makeEntry(id: number, overrides: Partial<Entry> = {}): Entry {
     cloudOnly: false,
     inText: false,
     source: null,
+    group: null,
     ...overrides,
   };
 }
@@ -350,6 +356,60 @@ export class FakeApi implements NexusApi {
   previewRule(rule: DownloadRule): Promise<RulePreview> {
     this.trials.push(rule);
     return Promise.resolve(this.trial);
+  }
+
+  storageReports = new Map<string | null, StorageReport>();
+
+  storage(folder: string | null): Promise<StorageReport> {
+    const report = this.storageReports.get(folder);
+    return report
+      ? Promise.resolve(report)
+      : Promise.reject(asError({ code: "UNSUPPORTED", message: "This folder is not searchable." }));
+  }
+
+  duplicatesStatus: DuplicatesStatus = {
+    running: false,
+    stopped: false,
+    finishedMs: null,
+    folder: null,
+    leastBytes: 100_000,
+    checkedBytes: 0,
+    totalBytes: 0,
+    groups: 0,
+    extraBytes: 0,
+    skipped: 0,
+    generation: 0,
+  };
+  emitDuplicates: (status: DuplicatesStatus) => void = () => undefined;
+  duplicates: Entry[] = [];
+
+  watchDuplicates(onStatus: (status: DuplicatesStatus) => void): Promise<void> {
+    this.emitDuplicates = onStatus;
+    onStatus(this.duplicatesStatus);
+    return Promise.resolve();
+  }
+
+  changeDuplicates = (change: DuplicatesChange) => this.change({ duplicates: change }, undefined);
+
+  listDuplicates(request: DuplicatesRequest): Promise<DirectoryPage> {
+    const listingId = this.nextId++;
+    this.listings.set(listingId, { path: "", entries: this.duplicates });
+    return Promise.resolve(this.slice(listingId, 0, request.pageSize, request.view.filter));
+  }
+
+  extraCopies({ listingId }: CopiesRequest): Promise<number[]> {
+    const seen = new Set<number | null>();
+    const entries = this.listings.get(listingId)?.entries ?? [];
+    return Promise.resolve(
+      entries.filter(({ group }) => seen.size === seen.add(group).size).map(({ id }) => id),
+    );
+  }
+
+  wholeGroups({ listingId, entryIds }: Selection): Promise<number> {
+    const entries = this.listings.get(listingId)?.entries ?? [];
+    const left = entries.filter(({ id }) => !entryIds.includes(id)).map(({ group }) => group);
+    const all = new Set(entries.map(({ group }) => group));
+    return Promise.resolve([...all].filter((group) => !left.includes(group)).length);
   }
 
   /** The listing each pane shows, and how to report a change in it. */

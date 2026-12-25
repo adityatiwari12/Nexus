@@ -41,6 +41,12 @@ const COMMANDS: &[&str] = &[
     "watch_drags",
     "drag_target",
     "drop_files",
+    "storage",
+    "watch_duplicates",
+    "change_duplicates",
+    "list_duplicates",
+    "extra_copies",
+    "whole_groups",
     "shell_action",
 ];
 
