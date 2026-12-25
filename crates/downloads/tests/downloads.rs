@@ -219,9 +219,13 @@ fn a_reported_download_is_moved_and_undone_only_once() {
         fs::read_to_string(fixture.path("ChatGPT/PDFs/paper.pdf")).unwrap(),
         "older"
     );
-    fixture.expect("the record", |f, s| s.total == 1 && !f.exists("paper.pdf"));
+    // The record follows the file a moment later.
+    fixture.expect("the record", |f, s| {
+        let found = f.downloads().files(Some("ChatGPT"));
+        s.total == 1 && found.iter().any(|file| file.name == "paper (2).pdf")
+    });
+    assert!(!fixture.exists("paper.pdf"));
     let found = &fixture.downloads().files(Some("ChatGPT"))[0];
-    assert_eq!(found.name, "paper (2).pdf");
     assert_eq!(
         found.source.as_ref().unwrap().confidence,
         Confidence::Confirmed
