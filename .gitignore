@@ -1,0 +1,13 @@
+target/
+node_modules/
+dist/
+coverage/
+*.log
+.env
+.env.*
+*.db
+*.sqlite
+*.pfx
+*.pem
+.claude/settings.local.json
+apps/desktop/src-tauri/gen/
