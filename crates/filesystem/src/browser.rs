@@ -54,6 +54,8 @@ pub struct Found {
     pub size: u64,
     pub modified_ms: Option<i64>,
     pub created: u64,
+    /// Found by its text, not by its name.
+    pub in_text: bool,
 }
 
 struct Listing {
@@ -157,6 +159,7 @@ impl Browser {
             modified_ms: found.modified_ms,
             created: found.created,
             folder: Some(found.folder),
+            in_text: found.in_text,
         });
         let listing = self.store(Snapshot {
             path: None,
@@ -403,5 +406,6 @@ fn to_entry(id: u32, raw: &RawEntry) -> Entry {
         hidden: raw.is_hidden(),
         link: raw.link,
         cloud_only: scan::is_cloud_only(raw.attributes),
+        in_text: raw.in_text,
     }
 }

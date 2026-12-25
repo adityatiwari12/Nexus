@@ -29,4 +29,8 @@ link: boolean,
 /**
  * Contents are not stored on this device.
  */
-cloudOnly: boolean, };
+cloudOnly: boolean, 
+/**
+ * Found by its text, not by its name.
+ */
+inText: boolean, };

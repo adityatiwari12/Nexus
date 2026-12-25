@@ -2,14 +2,20 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod preview;
 
 use std::{path::PathBuf, sync::Arc};
 
 use commands::Files;
+use nexus_content::Content;
 use nexus_filesystem::Browser;
 use nexus_index::{Index, Options, Place};
 use nexus_operations::{Operations, WindowsRecycleBin};
+use preview::Previews;
 use tauri::{Manager, WindowEvent};
+
+/// Starts this program as the process that reads documents.
+const EXTRACT_TEXT: &str = "--extract-text";
 
 fn search_options(data: PathBuf) -> Options {
     let places = nexus_platform_win::known_folders().into_iter();
@@ -30,6 +36,11 @@ fn search_options(data: PathBuf) -> Options {
 }
 
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some(EXTRACT_TEXT) {
+        // Its parent notices when it ends early.
+        let _ = nexus_extract::serve();
+        return;
+    }
     tauri::Builder::default()
         .manage(Arc::new(Browser::default()))
         .setup(|app| {
@@ -38,7 +49,12 @@ fn main() {
             // not, and says why.
             let files: Files = Operations::open(&folder, Box::new(WindowsRecycleBin)).map(Arc::new);
             app.manage(files);
-            app.manage(Arc::new(Index::open(search_options(folder))?));
+            let index = Arc::new(Index::open(search_options(folder.clone()))?);
+            let program = std::env::current_exe()?;
+            app.manage(Arc::new(Previews::new(program.clone(), EXTRACT_TEXT)));
+            let content = Content::open(&folder, Arc::clone(&index), program, EXTRACT_TEXT)?;
+            app.manage(Arc::new(content));
+            app.manage(index);
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -77,6 +93,11 @@ fn main() {
             commands::search,
             commands::watch_index,
             commands::change_index,
+            commands::watch_content,
+            commands::change_content,
+            commands::excerpts,
+            commands::preview,
+            commands::preview_image,
         ])
         .run(tauri::generate_context!())
         .expect("Nexus could not start its window");

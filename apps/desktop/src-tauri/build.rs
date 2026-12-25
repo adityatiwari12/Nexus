@@ -25,6 +25,11 @@ const COMMANDS: &[&str] = &[
     "search",
     "watch_index",
     "change_index",
+    "watch_content",
+    "change_content",
+    "excerpts",
+    "preview",
+    "preview_image",
 ];
 
 fn main() {

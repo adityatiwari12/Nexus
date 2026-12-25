@@ -3,17 +3,24 @@
 
 use std::{io, path::PathBuf, sync::Arc, time::Duration};
 
+use nexus_content::Content;
 use nexus_filesystem::Browser;
 use nexus_index::{Change, Index};
 use nexus_operations::{Operations, TransferMode};
 use nexus_platform_win::FileClipboard;
 use nexus_shared_types::{
-    ClipboardRequest, ClipboardState, DeleteRequest, DirectoryPage, EntryIdsRequest, EntryPosition,
-    EntryRef, ErrorCode, IndexChange, IndexStatus, ListRequest, LocateRequest, Location,
-    NexusError, OpenRequest, Operation, OperationEvent, PageRequest, PasteRequest, Places,
-    RenameRequest, ResolveRequest, SearchPage, SearchRequest, Selection,
+    ClipboardRequest, ClipboardState, ContentChange, ContentStatus, DeleteRequest, DirectoryPage,
+    EntryIdsRequest, EntryPosition, EntryRef, ErrorCode, ExcerptsRequest, IndexChange, IndexStatus,
+    ListRequest, LocateRequest, Location, NexusError, OpenRequest, Operation, OperationEvent,
+    PageRequest, PasteRequest, Places, Preview, PreviewRequest, RenameRequest, ResolveRequest,
+    SearchPage, SearchRequest, Selection,
 };
-use tauri::{State, WebviewWindow, async_runtime, ipc::Channel};
+use tauri::{
+    State, WebviewWindow, async_runtime,
+    ipc::{Channel, Response},
+};
+
+use crate::preview::Previews;
 
 type Engine<'a> = State<'a, Arc<Browser>>;
 /// File operations, or the reason they are unavailable.
@@ -330,9 +337,11 @@ pub async fn close_window(
 pub async fn search(
     engine: Engine<'_>,
     index: State<'_, Arc<Index>>,
+    content: State<'_, Arc<Content>>,
     request: SearchRequest,
 ) -> Result<SearchPage, NexusError> {
     let (engine, index) = (Arc::clone(&engine), Arc::clone(&index));
+    let content = Arc::clone(&content);
     blocking(move || {
         let scope = request
             .scope
@@ -344,7 +353,10 @@ pub async fn search(
             &request.view,
             request.page_size,
             |cancel| {
-                let mut outcome = index.search(&request.text, scope.as_deref(), cancel)?;
+                let mut outcome =
+                    index.search_with(&request.text, scope.as_deref(), cancel, |query| {
+                        content.search(query)
+                    })?;
                 let found = std::mem::take(&mut outcome.found);
                 details = Some(outcome);
                 Ok(found)
@@ -396,6 +408,90 @@ pub async fn change_index(
             IndexChange::Resume => Change::Resume,
             IndexChange::Rescan => Change::Rescan,
         })
+    })
+    .await
+}
+
+/// Excerpts are asked for only for rows on the screen.
+const MAX_EXCERPTS: usize = 200;
+
+/// Like [`watch_index`], for the text of documents.
+#[tauri::command]
+pub async fn watch_content(
+    content: State<'_, Arc<Content>>,
+    events: Channel<ContentStatus>,
+) -> Result<(), NexusError> {
+    content.listen(Box::new(move |status| {
+        // Fails only when the window is gone.
+        let _ = events.send(status);
+    }));
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn change_content(
+    content: State<'_, Arc<Content>>,
+    change: ContentChange,
+) -> Result<(), NexusError> {
+    match change {
+        ContentChange::Enable => content.enable(true),
+        ContentChange::Disable => content.enable(false),
+        ContentChange::Rebuild => content.rebuild(),
+    }
+    Ok(())
+}
+
+/// The part of each document where the terms are, in the order asked for.
+#[tauri::command]
+pub async fn excerpts(
+    engine: Engine<'_>,
+    content: State<'_, Arc<Content>>,
+    request: ExcerptsRequest,
+) -> Result<Vec<Option<String>>, NexusError> {
+    let (engine, content) = (Arc::clone(&engine), Arc::clone(&content));
+    blocking(move || {
+        let ids = request.entry_ids.iter().take(MAX_EXCERPTS);
+        ids.map(|&entry_id| {
+            let entry = EntryRef {
+                listing_id: request.listing_id,
+                entry_id,
+            };
+            let path = engine.resolve(&Location::Entry { entry })?;
+            Ok(content.excerpt(&path, &request.terms))
+        })
+        .collect()
+    })
+    .await
+}
+
+fn preview_path(engine: &Browser, entry: EntryRef) -> Result<PathBuf, NexusError> {
+    let request = OpenRequest {
+        entry,
+        allow_hydration: false,
+    };
+    Ok(engine.open_target(&request)?.path)
+}
+
+#[tauri::command]
+pub async fn preview(
+    engine: Engine<'_>,
+    previews: State<'_, Arc<Previews>>,
+    request: PreviewRequest,
+) -> Result<Preview, NexusError> {
+    let (engine, previews) = (Arc::clone(&engine), Arc::clone(&previews));
+    blocking(move || previews.show(&preview_path(&engine, request.entry)?)).await
+}
+
+#[tauri::command]
+pub async fn preview_image(
+    engine: Engine<'_>,
+    previews: State<'_, Arc<Previews>>,
+    request: PreviewRequest,
+) -> Result<Response, NexusError> {
+    let (engine, previews) = (Arc::clone(&engine), Arc::clone(&previews));
+    blocking(move || {
+        let bytes = previews.image(&preview_path(&engine, request.entry)?)?;
+        Ok(Response::new(bytes))
     })
     .await
 }

@@ -428,6 +428,7 @@ fn found(folder: &Path, name: &str, directory: bool) -> Found {
         size: 1,
         modified_ms: Some(1),
         created: 7,
+        in_text: false,
     }
 }
 

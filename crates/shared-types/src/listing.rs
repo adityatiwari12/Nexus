@@ -115,6 +115,8 @@ pub struct Entry {
     pub link: bool,
     /// Contents are not stored on this device.
     pub cloud_only: bool,
+    /// Found by its text, not by its name.
+    pub in_text: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]

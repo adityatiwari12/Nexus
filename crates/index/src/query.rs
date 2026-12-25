@@ -4,6 +4,7 @@ use nexus_filesystem::{CancelFlag, filetime_from_ms};
 use nexus_search::{Matcher, Query, Range};
 use nexus_shared_types::NexusError;
 
+use crate::TextMatch;
 use crate::tree::{NONE, Record, Tree};
 
 /// Below this, starting threads costs more than it saves.
@@ -15,12 +16,17 @@ const CANCEL_INTERVAL: usize = 8192;
 #[derive(Debug, Default)]
 pub struct Matches {
     /// The best matches, best first.
-    pub slots: Vec<u32>,
+    /// Whether the text was what matched, and not the name.
+    pub slots: Vec<(u32, bool)>,
     pub total: usize,
     pub similar: bool,
 }
 
-/// Better matches are smaller: how the name matches, then the newest.
+/// Matches by text come after all matches by name.
+const IN_TEXT: u8 = u8::MAX;
+
+/// Better matches are smaller: how the name matches, then the newest. For
+/// matches by text, how well the text matches.
 type Hit = (u8, Reverse<i64>, u32);
 
 struct Search<'a> {
@@ -35,6 +41,8 @@ struct Search<'a> {
     /// The item must be inside every one of these folders.
     scopes: &'a [u32],
     similar: bool,
+    /// How well the text of these files matches. The best is the first.
+    texts: HashMap<TextMatch, i64>,
 }
 
 /// Remembers answers that depend only on the folder an item is in.
@@ -57,7 +65,7 @@ fn in_period(range: &Range<i64>, time: i64) -> bool {
 }
 
 impl Search<'_> {
-    fn rank(&self, record: &Record, folders: &mut Folders) -> Option<u8> {
+    fn rank(&self, record: &Record, folders: &mut Folders) -> Option<(u8, i64)> {
         // Roots are locations, not results.
         if !record.is_live() || record.parent == NONE {
             return None;
@@ -82,9 +90,19 @@ impl Search<'_> {
             return None;
         }
         let rank = if self.similar {
-            self.matcher.is_similar(name).then_some(0)?
+            (self.matcher.is_similar(name).then_some(0)?, record.modified)
+        } else if let Some(rank) = self.matcher.rank(name) {
+            (rank, record.modified)
+        } else if !self.texts.is_empty() && !directory && !self.matcher.is_excluded(name) {
+            let version = TextMatch {
+                file_id: record.file_id,
+                created: record.created,
+                size: record.size,
+                modified: record.modified,
+            };
+            (IN_TEXT, *self.texts.get(&version)?)
         } else {
-            self.matcher.rank(name)?
+            return None;
         };
         let from_source = |hint: &str| name.contains(hint);
         if !query.sources.iter().all(|s| from_source(s.hint))
@@ -143,8 +161,8 @@ impl Search<'_> {
             }
             let first = first + chunk * CANCEL_INTERVAL;
             for (index, record) in records.iter().enumerate() {
-                if let Some(rank) = self.rank(record, &mut folders) {
-                    hits.push((rank, Reverse(record.modified), (first + index) as u32));
+                if let Some((rank, order)) = self.rank(record, &mut folders) {
+                    hits.push((rank, Reverse(order), (first + index) as u32));
                 }
             }
         }
@@ -179,6 +197,7 @@ impl Search<'_> {
 pub fn run(
     tree: &Tree,
     query: &Query,
+    texts: &[TextMatch],
     scopes: &[u32],
     limit: usize,
     cancel: &CancelFlag,
@@ -195,6 +214,7 @@ pub fn run(
         endings: query.extensions.iter().map(|e| format!(".{e}")).collect(),
         scopes,
         similar: false,
+        texts: texts.iter().copied().zip((0..).map(|i: i64| -i)).collect(),
     };
     let mut hits = search.run(cancel)?;
     if hits.is_empty() && search.matcher.can_be_similar() {
@@ -208,7 +228,10 @@ pub fn run(
     }
     hits.sort_unstable();
     Ok(Matches {
-        slots: hits.into_iter().map(|(_, _, slot)| slot).collect(),
+        slots: hits
+            .into_iter()
+            .map(|(rank, _, slot)| (slot, rank == IN_TEXT))
+            .collect(),
         total,
         similar: search.similar && total > 0,
     })

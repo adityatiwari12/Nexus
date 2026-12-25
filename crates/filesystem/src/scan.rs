@@ -67,6 +67,8 @@ pub struct RawEntry {
     pub created: u64,
     /// The folder a search result is in. Otherwise the listed folder.
     pub folder: Option<Arc<Path>>,
+    /// Found by its text, not by its name.
+    pub in_text: bool,
 }
 
 impl RawEntry {
@@ -95,6 +97,7 @@ impl RawEntry {
             modified_ms: modified_ms(&metadata),
             created: metadata.creation_time(),
             folder: None,
+            in_text: false,
         })
     }
 }

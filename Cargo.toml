@@ -11,6 +11,8 @@ repository = "https://github.com/adityatiwari12/Nexus"
 publish = false
 
 [workspace.dependencies]
+nexus-content = { path = "crates/content" }
+nexus-extract = { path = "crates/extract" }
 nexus-filesystem = { path = "crates/filesystem" }
 nexus-index = { path = "crates/index" }
 nexus-operations = { path = "crates/operations" }

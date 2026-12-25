@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-excerpts"
+description = "Enables the excerpts command without any pre-configured scope."
+commands.allow = ["excerpts"]
+
+[[permission]]
+identifier = "deny-excerpts"
+description = "Denies the excerpts command without any pre-configured scope."
+commands.deny = ["excerpts"]

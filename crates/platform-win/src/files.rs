@@ -6,7 +6,7 @@ use std::{
     io,
     os::windows::{
         ffi::{OsStrExt, OsStringExt},
-        fs::OpenOptionsExt,
+        fs::{MetadataExt, OpenOptionsExt},
         io::AsRawHandle,
     },
     path::{Component, Path, PathBuf, Prefix},
@@ -164,6 +164,22 @@ pub(crate) fn short_identity(file: &File) -> io::Result<FileIdentity> {
         volume: u64::from(info.dwVolumeSerialNumber),
         id,
     })
+}
+
+/// The file identifier and creation time, as [`crate::read_directory`]
+/// reports them.
+pub fn file_key(path: &Path) -> io::Result<(u64, i64)> {
+    let file = OpenOptions::new()
+        .access_mode(0)
+        .custom_flags((FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT).0)
+        .open(verbatim(path))?;
+    let identity = short_identity(&file)?;
+    let mut id = [0; 8];
+    id.copy_from_slice(&identity.id[..8]);
+    Ok((
+        u64::from_le_bytes(id),
+        file.metadata()?.creation_time().cast_signed(),
+    ))
 }
 
 pub fn set_attributes(path: &Path, attributes: u32) -> io::Result<()> {

@@ -71,7 +71,7 @@ impl Matcher {
         self.terms.iter().any(|term| term.distance > 0)
     }
 
-    fn is_excluded(&self, name: &str) -> bool {
+    pub fn is_excluded(&self, name: &str) -> bool {
         self.excluded
             .iter()
             .any(|text| text.find(name.as_bytes()).is_some())

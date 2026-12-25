@@ -3,12 +3,17 @@
 //! TypeScript definitions are generated from these types by `cargo test`
 //! into `apps/desktop/src/ipc/bindings`. CI fails if they are out of date.
 
+mod content;
 mod error;
 mod listing;
 mod operation;
 mod places;
 mod search;
 
+pub use content::{
+    ContentChange, ContentState, ContentStatus, ExcerptsRequest, Preview, PreviewRequest,
+    UnreadCounts,
+};
 pub use error::{ErrorCode, NexusError};
 pub use listing::{
     DirectoryPage, Entry, EntryKind, EntryRef, ListRequest, Location, LocationInfo, OpenRequest,

@@ -23,7 +23,7 @@ use std::{
 
 use jiff::ZonedDateTime;
 use nexus_filesystem::{CancelFlag, Found, ms_from_filetime};
-use nexus_search::{Context, MAX_QUERY_LENGTH, parse};
+use nexus_search::{Context, MAX_QUERY_LENGTH, Query, parse};
 use nexus_shared_types::{Chip, ErrorCode, IndexStatus, NexusError};
 
 pub use nexus_search::Place;
@@ -67,6 +67,28 @@ pub enum Change {
     Pause,
     Resume,
     Rescan,
+}
+
+/// A file whose text could be read. It is the version the index knows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Document {
+    pub file_id: u64,
+    pub created: i64,
+    pub size: u64,
+    pub modified: i64,
+    /// Lowercase, without the dot.
+    pub extension: String,
+    pub slot: u32,
+    pub generation: u32,
+}
+
+/// A version of a file whose text has what was searched for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct TextMatch {
+    pub file_id: u64,
+    pub created: i64,
+    pub size: u64,
+    pub modified: i64,
 }
 
 #[derive(Debug)]
@@ -122,6 +144,43 @@ impl Index {
         self.shared.folders_read.load(Ordering::Relaxed)
     }
 
+    /// Files that have one of the wanted extensions and are stored on this
+    /// computer.
+    pub fn documents(&self, wanted: impl Fn(&str) -> bool) -> Vec<Document> {
+        let tree = self.shared.tree.read();
+        let tree = tree.unwrap_or_else(PoisonError::into_inner);
+        let document = |(slot, record): (u32, &tree::Record)| {
+            if !record.is_live()
+                || record.is_directory()
+                || record.link
+                || record.size == 0
+                || nexus_filesystem::is_cloud_only(record.attributes)
+            {
+                return None;
+            }
+            let (_, extension) = tree.lower_name(record).rsplit_once('.')?;
+            wanted(extension).then(|| Document {
+                file_id: record.file_id,
+                created: record.created,
+                size: record.size,
+                modified: record.modified,
+                extension: extension.to_owned(),
+                slot,
+                generation: record.generation,
+            })
+        };
+        (0..).zip(tree.records()).filter_map(document).collect()
+    }
+
+    /// Nothing if the file is gone or its drive is not connected.
+    pub fn document_path(&self, document: &Document) -> Option<PathBuf> {
+        let tree = self.shared.tree.read();
+        let tree = tree.unwrap_or_else(PoisonError::into_inner);
+        let known = tree.live(document.slot, document.generation)
+            && !tree.offline.contains(&tree.root_of(document.slot));
+        known.then(|| tree.path(document.slot))
+    }
+
     /// Calls `listener` with every new status, starting now. Replaces the
     /// previous listener.
     pub fn listen(&self, listener: Listener) {
@@ -144,7 +203,19 @@ impl Index {
         scope: Option<&Path>,
         cancel: &CancelFlag,
     ) -> Result<Outcome, NexusError> {
-        self.search_at(text, scope, &ZonedDateTime::now(), cancel)
+        self.search_at(text, scope, &ZonedDateTime::now(), cancel, |_| Vec::new())
+    }
+
+    /// Also finds the files `in_text` returns, best first, if they match
+    /// everything else that is searched for.
+    pub fn search_with(
+        &self,
+        text: &str,
+        scope: Option<&Path>,
+        cancel: &CancelFlag,
+        in_text: impl FnOnce(&Query) -> Vec<TextMatch>,
+    ) -> Result<Outcome, NexusError> {
+        self.search_at(text, scope, &ZonedDateTime::now(), cancel, in_text)
     }
 
     /// Searches as if it were `now`.
@@ -154,6 +225,7 @@ impl Index {
         scope: Option<&Path>,
         now: &ZonedDateTime,
         cancel: &CancelFlag,
+        in_text: impl FnOnce(&Query) -> Vec<TextMatch>,
     ) -> Result<Outcome, NexusError> {
         if text.len() > MAX_QUERY_LENGTH {
             return Err(NexusError::new(
@@ -174,6 +246,12 @@ impl Index {
             places: &places,
         };
         let (query, chips) = parse(text, &context);
+        // Before the tree is locked, because this reads from the disk.
+        let texts = if query.terms.is_empty() {
+            Vec::new()
+        } else {
+            in_text(&query)
+        };
 
         let tree = self.shared.tree.read();
         let tree = tree.unwrap_or_else(PoisonError::into_inner);
@@ -193,14 +271,14 @@ impl Index {
         let Some(scopes) = scopes else {
             return Ok(outcome);
         };
-        let matches = query::run(&tree, &query, &scopes, MAX_RESULTS, cancel)?;
+        let matches = query::run(&tree, &query, &texts, &scopes, MAX_RESULTS, cancel)?;
         outcome.total = matches.total;
         outcome.similar = matches.similar;
         let mut folders: HashMap<u32, Arc<Path>> = HashMap::new();
         outcome.found = matches
             .slots
             .into_iter()
-            .map(|slot| {
+            .map(|(slot, in_text)| {
                 let record = &tree.records()[slot as usize];
                 let folder = folders
                     .entry(record.parent)
@@ -213,6 +291,7 @@ impl Index {
                     size: record.size,
                     modified_ms: ms_from_filetime(record.modified),
                     created: record.created.cast_unsigned(),
+                    in_text,
                 }
             })
             .collect();
