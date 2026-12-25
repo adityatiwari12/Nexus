@@ -159,3 +159,80 @@ describe("filter", () => {
     expect(state().view.filter).toBe("");
   });
 });
+
+describe("selection", () => {
+  const selected = () => [...state().selection];
+
+  beforeEach(async () => {
+    api.folders.set(
+      "C:\\S",
+      Array.from({ length: 1000 }, (_, i) => makeEntry(i)),
+    );
+    await state().navigate("C:\\S");
+  });
+
+  it("selects ranges in either direction, including rows that are not loaded", async () => {
+    await state().selectRange(5, 3);
+    expect(selected()).toEqual([3, 4, 5]);
+    await state().selectRange(0, 999);
+    expect(selected()).toHaveLength(1000);
+    expect(state().folder).toMatchObject({ pages: { size: 1 } });
+  });
+
+  it("adds and removes single items, and keeps them when sorting", async () => {
+    state().select([1]);
+    state().toggle(2);
+    state().toggle(1);
+    await state().selectRange(7, 8, true);
+    await state().sortBy("size");
+    expect(selected()).toEqual([2, 7, 8]);
+  });
+
+  it("ignores a range that arrives after a newer selection", async () => {
+    const all = state().selectRange(0, 999);
+    state().select([4]);
+    await all;
+    expect(selected()).toEqual([4]);
+  });
+});
+
+describe("reload", () => {
+  it("shows the folder until the new one is ready, keeping place and selection", async () => {
+    api.folders.set(
+      "C:\\S",
+      Array.from({ length: 1000 }, (_, i) => makeEntry(i)),
+    );
+    await state().navigate("C:\\S");
+    await state().ensureRange(600, 620);
+    state().select([605]);
+    Object.assign(state().viewport, { firstRow: 600, active: 605 });
+    api.folders.set(
+      "C:\\S",
+      Array.from({ length: 999 }, (_, i) => makeEntry(i, { name: `file-${i + 1}.txt` })),
+    );
+    const seen: (string | undefined)[] = [];
+    const stop = store.subscribe((s) => seen.push(s.folder?.status));
+    await state().reload();
+    stop();
+    expect(seen).not.toContain("loading");
+    const folder = state().folder;
+    if (folder?.status !== "ready") throw new Error("not ready");
+    expect(entryAt(folder, 604)?.name).toBe("file-605.txt");
+    expect([...state().selection]).toEqual([604]);
+  });
+
+  it("selects and reveals new items, ready for renaming", async () => {
+    await state().navigate("C:\\A");
+    api.folders.set("C:\\A", [makeEntry(0), makeEntry(1, { name: "New folder" })]);
+    await state().reload(["New folder"], true);
+    expect([...state().selection]).toEqual([1]);
+    expect(state()).toMatchObject({ renamingId: 1, viewport: { active: 1, reveal: true } });
+  });
+
+  it("explains when the folder is gone", async () => {
+    await state().navigate("C:\\A");
+    api.folders.delete("C:\\A");
+    await state().reload();
+    expect(state().folder).toMatchObject({ status: "error", error: { code: "NOT_FOUND" } });
+  });
+});

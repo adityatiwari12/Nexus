@@ -211,8 +211,10 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
   const rowHeight = ROW_HEIGHT[usePreferences((s) => s.density)];
   const widths = usePreferences((s) => s.columns);
   const view = useExplorer((s) => s.view);
-  const selectedId = useExplorer((s) => s.selectedId);
+  const selection = useExplorer((s) => s.selection);
   const select = useExplorer((s) => s.select);
+  const toggle = useExplorer((s) => s.toggle);
+  const selectRange = useExplorer((s) => s.selectRange);
   const activate = useExplorer((s) => s.activate);
   const ensureRange = useExplorer((s) => s.ensureRange);
   const openInBackground = useTabs((s) => s.openInBackground);
@@ -222,10 +224,12 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
   const [restored] = useState(() => {
     const { viewport } = store.getState();
     return viewport.listingId === folder.listingId
-      ? { scrollTop: viewport.scrollTop, active: viewport.active }
-      : { scrollTop: 0, active: 0 };
+      ? { scrollTop: viewport.scrollTop, active: viewport.active, reveal: viewport.reveal }
+      : { scrollTop: 0, active: 0, reveal: false };
   });
   const [active, setActive] = useState(restored.active);
+  /** Where a range selected with Shift begins. */
+  const anchor = useRef(restored.active);
   const [activeView, setActiveView] = useState(view);
 
   // Row positions change with the view, so the keyboard cursor starts over.
@@ -248,6 +252,10 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
   useEffect(() => {
     // Opening a folder removes the focused list; keep the keyboard on it.
     if (document.activeElement === document.body) scroller.current?.focus();
+    if (restored.reveal) virtualizer.scrollToIndex(restored.active);
+    store.getState().viewport.reveal = false;
+    // Only when the list appears.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -258,6 +266,7 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
   useLayoutEffect(() => {
     if (shownView.current === view) return;
     shownView.current = view;
+    anchor.current = 0;
     scroller.current?.scrollTo({ top: 0 });
   }, [view]);
 
@@ -270,8 +279,9 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
   const last = rows.at(-1)?.index ?? 0;
   const { pages } = folder;
   useEffect(() => {
+    store.getState().viewport.firstRow = first;
     void ensureRange(first, last);
-  }, [ensureRange, first, last, pages]);
+  }, [store, ensureRange, first, last, pages]);
 
   /** The row under the pointer, if its entry is loaded. */
   function hit(event: MouseEvent): { index: number; entry: Entry } | null {
@@ -282,16 +292,34 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
     return entry ? { index, entry } : null;
   }
 
-  function moveTo(index: number) {
+  function moveTo(index: number, { extend = false, only = false } = {}) {
     const target = Math.max(0, Math.min(folder.total - 1, index));
     setActive(target);
-    select(entryAt(folder, target)?.id ?? null);
     virtualizer.scrollToIndex(target);
+    if (extend) {
+      void selectRange(anchor.current, target);
+    } else if (!only) {
+      anchor.current = target;
+      void selectRange(target, target);
+    }
+  }
+
+  function click(event: MouseEvent, { index, entry }: { index: number; entry: Entry }) {
+    setActive(index);
+    // The menu applies to the whole selection when it opens on part of it.
+    if (event.button === 2 && selection.has(entry.id)) return;
+    if (event.shiftKey) {
+      void selectRange(anchor.current, index, event.ctrlKey);
+      return;
+    }
+    anchor.current = index;
+    if (event.ctrlKey && event.button === 0) toggle(entry.id);
+    else select([entry.id]);
   }
 
   /** The Menu key and Shift+F10 open the menu next to the selected row. */
   function openMenuFromKeyboard() {
-    const row = selectedId === null ? null : document.getElementById(`row-${active}`);
+    const row = selection.size === 0 ? null : document.getElementById(`row-${active}`);
     const box = (row ?? scroller.current)?.getBoundingClientRect();
     (row ?? scroller.current)?.dispatchEvent(
       new globalThis.MouseEvent("contextmenu", {
@@ -312,18 +340,31 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
     }
     if (event.key === "Enter") {
       const entry = entryAt(folder, active);
-      if (!entry || entry.id !== selectedId) return;
+      if (!entry || !selection.has(entry.id)) return;
       if (!event.ctrlKey) void activate(entry);
       else if (entry.kind === "directory") openInBackground(routeTo(folder, entry));
       return;
     }
-    if (event.ctrlKey) return;
+    if (event.key === "Escape") {
+      select([]);
+      return;
+    }
+    if (event.key === " " || (event.ctrlKey && event.key.toLowerCase() === "a")) {
+      event.preventDefault();
+      if (event.key !== " ") void selectRange(0, folder.total - 1);
+      else {
+        const entry = entryAt(folder, active);
+        anchor.current = active;
+        if (entry) toggle(entry.id);
+      }
+      return;
+    }
     const pageRows = Math.max(
       1,
       Math.floor(((scroller.current?.clientHeight ?? 0) - HEADER_HEIGHT) / rowHeight) - 1,
     );
     // The first arrow press selects the current row instead of skipping it.
-    const step = selectedId === null ? 0 : 1;
+    const step = selection.size === 0 && !event.ctrlKey ? 0 : 1;
     const targets: Partial<Record<string, number>> = {
       ArrowDown: active + step,
       ArrowUp: active - step,
@@ -335,7 +376,8 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
     const target = targets[event.key];
     if (target === undefined) return;
     event.preventDefault();
-    moveTo(target);
+    // With Ctrl only the cursor moves; Space then adds single items.
+    moveTo(target, { extend: event.shiftKey, only: event.ctrlKey });
   }
 
   const columnStyle = Object.fromEntries(
@@ -352,6 +394,7 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
           aria-label={`Files in ${folder.info.name}`}
           aria-rowcount={folder.total + 1}
           aria-colcount={COLUMNS.length}
+          aria-multiselectable
           aria-activedescendant={active >= first && active <= last ? `row-${active}` : undefined}
           tabIndex={0}
           onKeyDown={onKeyDown}
@@ -359,15 +402,19 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
             const target = hit(event);
             if (event.button === 1 && target) event.preventDefault();
             if (event.button !== 1 && target) {
-              setActive(target.index);
-              select(target.entry.id);
-            } else if (event.button === 0 && event.target === event.currentTarget) {
-              select(null);
+              click(event, target);
+              // Shift would otherwise mark text across the window.
+              if (event.shiftKey) {
+                event.preventDefault();
+                event.currentTarget.focus();
+              }
+            } else if (event.target === event.currentTarget) {
+              select([]);
             }
           }}
           onDoubleClick={(event) => {
             const target = hit(event);
-            if (target) void activate(target.entry);
+            if (target && !event.ctrlKey && !event.shiftKey) void activate(target.entry);
           }}
           onAuxClick={(event) => {
             const target = event.button === 1 ? hit(event) : null;
@@ -409,7 +456,7 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
                   entry={entry}
                   top={row.start - HEADER_HEIGHT}
                   height={rowHeight}
-                  selected={entry !== undefined && entry.id === selectedId}
+                  selected={entry !== undefined && selection.has(entry.id)}
                   active={row.index === active}
                 />
               );

@@ -16,6 +16,8 @@ export const PAGE_SIZE = 200;
 /** Pages kept per folder; the ones furthest from view are released first. */
 export const MAX_PAGES = 40;
 const MAX_HISTORY = 200;
+/** The engine looks up at most this many names at once. */
+const MAX_LOCATED = 1000;
 
 export type Route =
   | { kind: "home" }
@@ -46,13 +48,20 @@ export interface Viewport {
   listingId: number | null;
   scrollTop: number;
   active: number;
+  /** First row in view, so that a reload can fetch it in advance. */
+  firstRow: number;
+  /** The active row should be scrolled into view when the list appears. */
+  reveal: boolean;
 }
 
 export interface ExplorerState {
   history: { entries: Route[]; index: number };
   folder: FolderState | null;
   view: ViewOptions;
-  selectedId: number | null;
+  /** Entry identifiers, so that sorting keeps the selection. */
+  selection: ReadonlySet<number>;
+  /** The entry whose name is being edited. */
+  renamingId: number | null;
   notice: Notice | null;
   /** Where the list was left. Written while scrolling, so it is not reactive. */
   readonly viewport: Viewport;
@@ -64,12 +73,19 @@ export interface ExplorerState {
   forward: () => Promise<void>;
   up: () => Promise<void>;
   refresh: () => Promise<void>;
+  /** Reads the folder again without losing its place, and selects `names`. */
+  reload: (names?: readonly string[], rename?: boolean) => Promise<void>;
   sortBy: (sort: SortKey) => Promise<void>;
   setSort: (sort: SortKey, direction: SortDirection) => Promise<void>;
   toggleHidden: () => Promise<void>;
   setFilter: (filter: string) => Promise<void>;
   ensureRange: (start: number, end: number) => Promise<void>;
-  select: (id: number | null) => void;
+  select: (ids: Iterable<number>) => void;
+  toggle: (id: number) => void;
+  /** Selects the rows between two positions, whether or not they are loaded. */
+  selectRange: (from: number, to: number, keep?: boolean) => Promise<void>;
+  startRename: (id: number | null) => void;
+  notify: (notice: Notice) => void;
   dismissNotice: () => void;
   /** Stops outstanding work when the tab closes. */
   dispose: () => void;
@@ -129,12 +145,29 @@ function withPage(pages: ReadonlyMap<number, Entry[]>, page: number, entries: En
   return next;
 }
 
+/** Names of the selected entries that are in memory. */
+function loadedNames(folder: ReadyFolder, selection: ReadonlySet<number>): string[] {
+  if (selection.size === 0) return [];
+  const names: string[] = [];
+  for (const page of folder.pages.values()) {
+    for (const entry of page) if (selection.has(entry.id)) names.push(entry.name);
+  }
+  return names;
+}
+
 export function createExplorerStore(api: NexusApi): ExplorerStore {
   return createStore<ExplorerState>((set, get) => {
     let activeRequest: string | null = null;
     /** Changes whenever loaded pages stop describing the current view. */
     let viewVersion = 0;
     const inFlight = new Set<number>();
+    /** Changes with every selection, so that a late answer cannot undo one. */
+    let selectionVersion = 0;
+
+    function setSelection(ids: Iterable<number>) {
+      selectionVersion++;
+      set({ selection: new Set(ids), renamingId: null });
+    }
 
     function resetPages(): number {
       inFlight.clear();
@@ -154,12 +187,14 @@ export function createExplorerStore(api: NexusApi): ExplorerStore {
       cancelActive();
       const version = resetPages();
       if (!route || route.kind === "home") {
-        set({ folder: null, selectedId: null, notice: null });
+        setSelection([]);
+        set({ folder: null, notice: null });
         return;
       }
       const requestId = crypto.randomUUID();
       activeRequest = requestId;
-      set({ folder: { status: "loading", path: route.path }, selectedId: null, notice: null });
+      setSelection([]);
+      set({ folder: { status: "loading", path: route.path }, notice: null });
       const location: Location = route.entry
         ? { kind: "entry", entry: route.entry }
         : { kind: "path", path: route.path };
@@ -179,6 +214,59 @@ export function createExplorerStore(api: NexusApi): ExplorerStore {
         if (activeRequest !== requestId) return;
         activeRequest = null;
         set({ folder: { status: "error", path: route.path, error: toNexusError(error) } });
+      }
+    }
+
+    async function reload(names: readonly string[] = [], rename = false): Promise<void> {
+      const before = get();
+      if (before.folder?.status !== "ready") return load();
+      const { view, folder, selection, viewport } = before;
+      // Without new items to show, keep what was selected.
+      const wanted = names.length > 0 ? [...names] : loadedNames(folder, selection);
+      cancelActive();
+      const requestId = crypto.randomUUID();
+      activeRequest = requestId;
+      try {
+        const first = await api.listDirectory({
+          requestId,
+          location: { kind: "path", path: folder.info.path },
+          view,
+          pageSize: PAGE_SIZE,
+        });
+        const { listingId, total } = first;
+        const found =
+          wanted.length > 0
+            ? await api.locateEntries({ listingId, view, names: wanted.slice(0, MAX_LOCATED) })
+            : [];
+        const shown = names.length > 0 ? found[0]?.index : undefined;
+        const reveal = shown !== undefined;
+        const active = Math.max(0, Math.min(total - 1, shown ?? viewport.active));
+        const ready = readyFolder(first);
+        const pages = new Map(ready.pages);
+        // Rows in view are fetched before the switch, so nothing flickers.
+        for (const row of [Math.min(viewport.firstRow, total - 1), active]) {
+          const page = Math.floor(Math.max(0, row) / PAGE_SIZE);
+          if (pages.has(page)) continue;
+          const offset = page * PAGE_SIZE;
+          const more = await api.listPage({ listingId, view, offset, pageSize: PAGE_SIZE });
+          pages.set(page, more.entries);
+        }
+        if (activeRequest !== requestId) return;
+        activeRequest = null;
+        resetPages();
+        Object.assign(viewport, { listingId, active, reveal });
+        setSelection(found.map(({ id }) => id));
+        set({
+          folder: { ...ready, pages },
+          renamingId: rename ? (found[0]?.id ?? null) : null,
+        });
+        if (get().view !== view) await applyView(get().view);
+      } catch (error) {
+        if (activeRequest !== requestId) return;
+        activeRequest = null;
+        resetPages();
+        setSelection([]);
+        set({ folder: { status: "error", path: folder.info.path, error: toNexusError(error) } });
       }
     }
 
@@ -250,9 +338,10 @@ export function createExplorerStore(api: NexusApi): ExplorerStore {
       history: { entries: [{ kind: "home" }], index: 0 },
       folder: null,
       view: { sort: "name", direction: "ascending", showHidden: false, filter: "" },
-      selectedId: null,
+      selection: new Set<number>(),
+      renamingId: null,
       notice: null,
-      viewport: { listingId: null, scrollTop: 0, active: 0 },
+      viewport: { listingId: null, scrollTop: 0, active: 0, firstRow: 0, reveal: false },
 
       visit,
       goHome: () => {
@@ -276,7 +365,8 @@ export function createExplorerStore(api: NexusApi): ExplorerStore {
         const parent = parentPath(get().folder);
         if (parent !== null) await visit({ kind: "folder", path: parent, entry: null });
       },
-      refresh: load,
+      refresh: () => reload(),
+      reload,
       sortBy: (sort) => {
         const { view } = get();
         const direction =
@@ -286,11 +376,11 @@ export function createExplorerStore(api: NexusApi): ExplorerStore {
       setSort: (sort, direction) => applyView({ ...get().view, sort, direction }),
       toggleHidden: () => {
         const { view } = get();
-        set({ selectedId: null });
+        setSelection([]);
         return applyView({ ...view, showHidden: !view.showHidden });
       },
       setFilter: (filter) => {
-        set({ selectedId: null });
+        setSelection([]);
         return applyView({ ...get().view, filter });
       },
       ensureRange: async (start, end) => {
@@ -328,8 +418,41 @@ export function createExplorerStore(api: NexusApi): ExplorerStore {
         }
         await Promise.all(requests);
       },
-      select: (selectedId) => {
-        set({ selectedId });
+      select: setSelection,
+      toggle: (id) => {
+        const next = new Set(get().selection);
+        if (!next.delete(id)) next.add(id);
+        setSelection(next);
+      },
+      selectRange: async (from, to, keep = false) => {
+        const { folder, view, selection } = get();
+        if (folder?.status !== "ready") return;
+        const start = Math.min(from, to);
+        const end = Math.max(from, to) + 1;
+        const kept = keep ? selection : [];
+        const loaded: number[] = [];
+        for (let index = start; index < end; index++) {
+          const entry = entryAt(folder, index);
+          if (!entry) break;
+          loaded.push(entry.id);
+        }
+        if (loaded.length === end - start) {
+          setSelection([...kept, ...loaded]);
+          return;
+        }
+        const version = ++selectionVersion;
+        try {
+          const ids = await api.entryIds({ listingId: folder.listingId, view, start, end });
+          if (version === selectionVersion) setSelection([...kept, ...ids]);
+        } catch (error) {
+          if (version === selectionVersion) await recover(error);
+        }
+      },
+      startRename: (renamingId) => {
+        set({ renamingId });
+      },
+      notify: (notice) => {
+        set({ notice });
       },
       dismissNotice: () => {
         set({ notice: null });

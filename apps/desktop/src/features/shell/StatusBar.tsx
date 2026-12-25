@@ -1,20 +1,28 @@
 import { formatDate, formatSize } from "../../lib/format";
+import type { Entry } from "../../ipc/types";
 import { useExplorer } from "../../state/context";
 import type { ExplorerState } from "../../state/explorer";
 
 const count = (n: number, one: string, many: string) =>
   `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 
-/** Details of the selection. It may have been released from memory by then. */
-function selectionSummary({ folder, selectedId }: ExplorerState): string | null {
-  if (folder?.status !== "ready" || selectedId === null) return null;
+/** Details of the selection, as far as its entries are still in memory. */
+function selectionSummary({ folder, selection }: ExplorerState): string | null {
+  if (folder?.status !== "ready" || selection.size === 0) return null;
+  const selected: Entry[] = [];
   for (const page of folder.pages.values()) {
-    const entry = page.find((candidate) => candidate.id === selectedId);
-    if (!entry) continue;
-    const details = entry.size === null ? formatDate(entry.modifiedMs) : formatSize(entry.size);
-    return `${entry.name} (${details})`;
+    for (const entry of page) if (selection.has(entry.id)) selected.push(entry);
   }
-  return "1 selected";
+  const label = `${selection.size.toLocaleString("en-US")} selected`;
+  if (selected.length < selection.size) return label;
+  const [only] = selected;
+  if (selected.length === 1 && only) {
+    const details = only.size === null ? formatDate(only.modifiedMs) : formatSize(only.size);
+    return `${only.name} (${details})`;
+  }
+  // Folder sizes are unknown, so a total would be wrong.
+  if (selected.some((entry) => entry.size === null)) return label;
+  return `${label} (${formatSize(selected.reduce((sum, entry) => sum + (entry.size ?? 0), 0))})`;
 }
 
 function folderSummary({ folder, view }: ExplorerState): string {

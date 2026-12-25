@@ -1,11 +1,22 @@
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import type {
+  ClipboardRequest,
+  ClipboardState,
+  DeleteRequest,
   DirectoryPage,
+  EntryIdsRequest,
+  EntryPosition,
   ListRequest,
+  LocateRequest,
   NexusError,
   OpenRequest,
+  Operation,
+  OperationEvent,
   PageRequest,
+  PasteRequest,
   Places,
+  RenameRequest,
+  ResolveRequest,
 } from "./types";
 
 /** Everything the interface may ask of the engine. */
@@ -15,6 +26,24 @@ export interface NexusApi {
   cancelRequest(requestId: string): Promise<void>;
   openEntry(request: OpenRequest): Promise<void>;
   places(): Promise<Places>;
+  entryIds(request: EntryIdsRequest): Promise<number[]>;
+  locateEntries(request: LocateRequest): Promise<EntryPosition[]>;
+  clipboardState(): Promise<ClipboardState | null>;
+  writeClipboard(request: ClipboardRequest): Promise<ClipboardState>;
+  clearClipboard(sequence: number): Promise<void>;
+  /** Copies, moves, deletions and undo return at once; events tell the rest. */
+  paste(request: PasteRequest): Promise<number>;
+  deleteEntries(request: DeleteRequest): Promise<number>;
+  undoOperation(id: number): Promise<number>;
+  renameEntry(request: RenameRequest): Promise<Operation>;
+  createFolder(listingId: number): Promise<Operation>;
+  watchOperations(onEvent: (event: OperationEvent) => void): Promise<void>;
+  resolveConflict(request: ResolveRequest): Promise<void>;
+  cancelOperation(id: number): Promise<void>;
+  operationHistory(): Promise<Operation[]>;
+  clearOperationHistory(): Promise<void>;
+  /** Stops running operations safely, then closes the window. */
+  closeWindow(): Promise<void>;
 }
 
 export const tauriApi: NexusApi = {
@@ -23,6 +52,22 @@ export const tauriApi: NexusApi = {
   cancelRequest: (requestId) => invoke("cancel_request", { requestId }),
   openEntry: (request) => invoke("open_entry", { request }),
   places: () => invoke("places"),
+  entryIds: (request) => invoke("entry_ids", { request }),
+  locateEntries: (request) => invoke("locate_entries", { request }),
+  clipboardState: () => invoke("clipboard_state"),
+  writeClipboard: (request) => invoke("write_clipboard", { request }),
+  clearClipboard: (sequence) => invoke("clear_clipboard", { sequence }),
+  paste: (request) => invoke("paste", { request }),
+  deleteEntries: (request) => invoke("delete_entries", { request }),
+  undoOperation: (id) => invoke("undo_operation", { id }),
+  renameEntry: (request) => invoke("rename_entry", { request }),
+  createFolder: (listingId) => invoke("create_folder", { listingId }),
+  watchOperations: (onEvent) => invoke("watch_operations", { events: new Channel(onEvent) }),
+  resolveConflict: (request) => invoke("resolve_conflict", { request }),
+  cancelOperation: (id) => invoke("cancel_operation", { id }),
+  operationHistory: () => invoke("operation_history"),
+  clearOperationHistory: () => invoke("clear_operation_history"),
+  closeWindow: () => invoke("close_window"),
 };
 
 export function toNexusError(error: unknown): NexusError {

@@ -1,11 +1,22 @@
 import type { NexusApi } from "../ipc/client";
 import type {
+  ClipboardRequest,
+  ClipboardState,
+  DeleteRequest,
   DirectoryPage,
   Entry,
+  EntryIdsRequest,
+  EntryPosition,
   ListRequest,
+  LocateRequest,
   NexusError,
+  Operation,
+  OperationEvent,
   PageRequest,
+  PasteRequest,
   Places,
+  RenameRequest,
+  ResolveRequest,
 } from "../ipc/types";
 
 export function makeEntry(id: number, overrides: Partial<Entry> = {}): Entry {
@@ -19,6 +30,28 @@ export function makeEntry(id: number, overrides: Partial<Entry> = {}): Entry {
     hidden: false,
     link: false,
     cloudOnly: false,
+    ...overrides,
+  };
+}
+
+export function makeOperation(overrides: Partial<Operation> = {}): Operation {
+  return {
+    id: 1,
+    kind: "copy",
+    state: "succeeded",
+    name: "file-1.txt",
+    destination: "Work",
+    totalItems: 1,
+    doneItems: 1,
+    skipped: 0,
+    totalBytes: 0,
+    doneBytes: 0,
+    conflict: null,
+    failed: 0,
+    failures: [],
+    canUndo: true,
+    startedMs: 1_700_000_000_000,
+    finishedMs: 1_700_000_001_000,
     ...overrides,
   };
 }
@@ -92,6 +125,67 @@ export class FakeApi implements NexusApi {
 
   places(): Promise<Places> {
     return Promise.resolve(this.placesResult);
+  }
+
+  /** Calls that would change files, in order. */
+  changes: unknown[] = [];
+  changeError: NexusError | null = null;
+  clipboard: ClipboardState | null = null;
+  history: Operation[] = [];
+  emit: (event: OperationEvent) => void = () => undefined;
+  private nextOperation = 1;
+
+  private change<T>(call: unknown, result: T): Promise<T> {
+    this.changes.push(call);
+    return this.changeError ? Promise.reject(asError(this.changeError)) : Promise.resolve(result);
+  }
+
+  entryIds({ listingId, view, start, end }: EntryIdsRequest): Promise<number[]> {
+    const { entries } = this.slice(listingId, start, end - start, view.filter);
+    return Promise.resolve(entries.map((entry) => entry.id));
+  }
+
+  locateEntries({ listingId, view, names }: LocateRequest): Promise<EntryPosition[]> {
+    const { entries } = this.slice(listingId, 0, Infinity, view.filter);
+    return Promise.resolve(
+      entries.flatMap((entry, index) => (names.includes(entry.name) ? [{ id: entry.id, index }] : [])),
+    );
+  }
+
+  clipboardState = () => Promise.resolve(this.clipboard);
+
+  writeClipboard({ selection, cut }: ClipboardRequest): Promise<ClipboardState> {
+    const sequence = (this.clipboard?.sequence ?? 0) + 1;
+    this.clipboard = { count: selection.entryIds.length, cut, sequence };
+    return Promise.resolve(this.clipboard);
+  }
+
+  clearClipboard(sequence: number): Promise<void> {
+    if (this.clipboard?.sequence === sequence) this.clipboard = null;
+    return Promise.resolve();
+  }
+
+  paste = (request: PasteRequest) => this.change({ paste: request }, this.nextOperation++);
+  deleteEntries = (request: DeleteRequest) =>
+    this.change({ delete: request }, this.nextOperation++);
+  undoOperation = (id: number) => this.change({ undo: id }, this.nextOperation++);
+  renameEntry = (request: RenameRequest) =>
+    this.change({ rename: request }, makeOperation({ kind: "rename" }));
+  createFolder = (listingId: number) =>
+    this.change({ createFolder: listingId }, makeOperation({ kind: "createFolder" }));
+  resolveConflict = (request: ResolveRequest) => this.change({ resolve: request }, undefined);
+  cancelOperation = (id: number) => this.change({ cancel: id }, undefined);
+  closeWindow = () => this.change({ close: true }, undefined);
+
+  watchOperations(onEvent: (event: OperationEvent) => void): Promise<void> {
+    this.emit = onEvent;
+    return Promise.resolve();
+  }
+
+  operationHistory = () => Promise.resolve(this.history);
+  clearOperationHistory(): Promise<void> {
+    this.history = [];
+    return Promise.resolve();
   }
 
   private slice(id: number, offset: number, size: number, filter: string): DirectoryPage {

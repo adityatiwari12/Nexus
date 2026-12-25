@@ -129,4 +129,25 @@ describe("App", () => {
     await user.keyboard("{ArrowLeft>5/}");
     expect(handle.getAttribute("aria-valuenow")).toBe("72");
   });
+
+  it("selects several items with Ctrl, Shift and Ctrl+A", async () => {
+    const user = await openDownloads();
+    const rows = () => screen.getAllByRole("row", { selected: true }).length;
+    await user.click(await screen.findByText("file-2.txt"));
+    await user.keyboard("{Control>}");
+    await user.click(screen.getByText("file-4.txt"));
+    await user.keyboard("{/Control}");
+    expect(rows()).toBe(2);
+    expect(screen.getByText("2 selected (2 KB)")).toBeTruthy();
+    await user.keyboard("{Shift>}");
+    await user.click(screen.getByText("file-7.txt"));
+    await user.keyboard("{/Shift}");
+    expect(rows()).toBe(4);
+    await user.keyboard("{Shift>}{ArrowUp}{/Shift}");
+    expect(rows()).toBe(3);
+    await user.keyboard("{Control>}a{/Control}");
+    expect(await screen.findByText("1,000 selected")).toBeTruthy();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByText(/selected/)).toBeNull();
+  });
 });
