@@ -93,3 +93,7 @@ cargo test --workspace
 | `docs/adr` | Architecture decisions |
 
 The [design](design.md) and [architecture](system.md) specifications describe the intended product, not its current state.
+
+## License
+
+[MIT](LICENSE)

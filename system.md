@@ -44,7 +44,7 @@ Non-goals: LLMs/embeddings, cloud synchronization, arbitrary execution from docu
 | Tests | Rust unit/integration, Criterion, Vitest, Playwright plus native Windows testing |
 | Browser extension | Chromium Manifest V3 TypeScript + native messaging host; Firefox adapter later |
 | Distribution | MSI / NSIS, GitHub Actions, Windows 11 x64 primary; ARM64 and Windows 10 evaluated |
-| License | proposed MIT, pending owner approval and dependency review |
+| License | MIT (approved by the owner on 2026-12-26); review the licenses of new dependencies |
 
 Rust provides native systems control and memory-safety checks without requiring a garbage-collected core. C++ would provide excellent Win32 access but a higher memory-safety burden; C# with a native UI is a viable alternate with strong Windows integration. Tauri is selected for the original SaaS-like interface, not because WebView2 is costless. Measure actual process tree, rendering and IPC overhead. Pin compatible supported versions after checking official documentation; do not bake speculative current versions into the spec.
 
@@ -339,7 +339,7 @@ Strategies: page/stream results, avoid O(N) per keystroke, lazy load icons, coal
 7. Split view, native integration, storage and duplicates. Duplicate scanner first groups by size, then hashes candidate content; only review/recycle by user command.
 8. Packaging, accessibility, security review, measured performance results, documentation and release.
 
-Unresolved decisions: name availability, MIT license confirmation, supported Windows 10 and ARM64 versions, whether optional elevated provider is acceptable, document extraction dependencies and budget, default download auto-move permission threshold. Default to safe non-elevated virtual mode and opt-in content search until decisions are explicitly made.
+Unresolved decisions: name availability, supported Windows 10 and ARM64 versions, whether optional elevated provider is acceptable, document extraction dependencies and budget, default download auto-move permission threshold. Default to safe non-elevated virtual mode and opt-in content search until decisions are explicitly made.
 
 ## 17. Implementation references
 
