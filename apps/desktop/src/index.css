@@ -25,6 +25,7 @@
   --color-warning: var(--warning);
   --color-danger: var(--danger);
   --color-danger-solid: var(--danger-solid);
+  --color-scrim: var(--scrim);
 
   /* Segoe UI Variable has separate cuts for small, text and display sizes. */
   --font-sans: "Segoe UI Variable Text", "Segoe UI", sans-serif;
@@ -143,21 +144,45 @@
   }
 }
 
-@utility button-primary {
+@utility button-base {
   height: 28px;
   flex-shrink: 0;
   border-radius: var(--radius-control);
-  background: var(--accent-solid);
   padding-inline: 12px;
-  color: var(--accent-solid-text);
   font-weight: 600;
 
-  &:hover {
-    background: var(--accent-solid-hover);
+  &:disabled {
+    opacity: 0.6;
   }
 
   /* The ring sits outside, where it contrasts with the layer behind. */
   &:focus-visible {
     outline-offset: 2px;
   }
+}
+
+@utility button-primary {
+  @apply button-base;
+  background: var(--accent-solid);
+  color: var(--accent-solid-text);
+
+  &:hover {
+    background: var(--accent-solid-hover);
+  }
+}
+
+@utility button-secondary {
+  @apply button-base;
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+
+  &:hover:enabled {
+    background: var(--pressed);
+  }
+}
+
+@utility button-danger {
+  @apply button-base;
+  background: var(--danger-solid);
+  color: var(--accent-solid-text);
 }

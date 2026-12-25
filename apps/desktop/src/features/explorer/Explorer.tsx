@@ -3,7 +3,8 @@ import type { ReactNode } from "react";
 import type { ErrorCode } from "../../ipc/types";
 import { useExplorer } from "../../state/context";
 import type { FolderState } from "../../state/explorer";
-import { FileList } from "./FileList";
+import { ContextMenu } from "../../components/menu";
+import { FileList, FolderMenu } from "./FileList";
 
 const ERRORS: Partial<Record<ErrorCode, [LucideIcon, string]>> = {
   ACCESS_DENIED: [Lock, "You can’t open this folder"],
@@ -71,7 +72,17 @@ function Content({ folder }: { folder: FolderState }) {
       </Message>
     );
   }
-  return <Message icon={FolderOpen} title="This folder is empty" />;
+  return (
+    <ContextMenu
+      trigger={
+        <div className="min-h-0 flex-1">
+          <Message icon={FolderOpen} title="This folder is empty" />
+        </div>
+      }
+    >
+      <FolderMenu folder={folder} />
+    </ContextMenu>
+  );
 }
 
 export function Explorer({ folder }: { folder: FolderState }) {

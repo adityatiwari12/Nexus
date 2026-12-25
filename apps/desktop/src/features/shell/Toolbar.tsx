@@ -3,16 +3,22 @@ import {
   ArrowRight,
   ArrowUp,
   ChevronRight,
+  ClipboardPaste,
+  Copy,
+  FolderPlus,
   ListFilter,
   PanelLeft,
+  PencilLine,
   RotateCw,
+  Scissors,
   SlidersHorizontal,
+  Trash2,
   X,
 } from "lucide-react";
 import { Fragment, useEffect, useLayoutEffect, useRef } from "react";
 import { DropdownMenu, dropdownParts } from "../../components/menu";
 import { IconButton } from "../../components/IconButton";
-import { useExplorer } from "../../state/context";
+import { useExplorer, useOperations } from "../../state/context";
 import { lastName, parentPath } from "../../state/explorer";
 import { usePreferences } from "../../state/preferences";
 import { ViewItems } from "../explorer/ViewItems";
@@ -179,6 +185,66 @@ function FolderFilter() {
   );
 }
 
+/** Hidden in narrow windows, where the context menu has the same commands. */
+function FileCommands() {
+  const count = useExplorer((s) => s.selection.size);
+  const only = useExplorer((s) => (s.selection.size === 1 ? [...s.selection][0] : undefined));
+  const startRename = useExplorer((s) => s.startRename);
+  const canPaste = useOperations((s) => s.clipboard !== null);
+  const createFolder = useOperations((s) => s.createFolder);
+  const copy = useOperations((s) => s.copy);
+  const paste = useOperations((s) => s.paste);
+  const remove = useOperations((s) => s.remove);
+  const none = count === 0;
+  return (
+    <div className="mr-2 flex shrink-0 items-center gap-0.5 max-[960px]:hidden">
+      <IconButton
+        icon={FolderPlus}
+        label="New folder"
+        shortcut="Ctrl+Shift+N"
+        onClick={() => void createFolder()}
+      />
+      <IconButton
+        icon={Scissors}
+        label="Cut"
+        shortcut="Ctrl+X"
+        disabled={none}
+        onClick={() => void copy(true)}
+      />
+      <IconButton
+        icon={Copy}
+        label="Copy"
+        shortcut="Ctrl+C"
+        disabled={none}
+        onClick={() => void copy(false)}
+      />
+      <IconButton
+        icon={ClipboardPaste}
+        label="Paste"
+        shortcut="Ctrl+V"
+        disabled={!canPaste}
+        onClick={() => void paste()}
+      />
+      <IconButton
+        icon={PencilLine}
+        label="Rename"
+        shortcut="F2"
+        disabled={only === undefined}
+        onClick={() => {
+          startRename(only ?? null);
+        }}
+      />
+      <IconButton
+        icon={Trash2}
+        label="Move to Recycle Bin"
+        shortcut="Delete"
+        disabled={none}
+        onClick={() => void remove(false)}
+      />
+    </div>
+  );
+}
+
 export function Toolbar({ editing, setEditing, canToggleSidebar }: Props) {
   const history = useExplorer((s) => s.history);
   const canGoUp = useExplorer((s) => parentPath(s.folder) !== null);
@@ -239,6 +305,7 @@ export function Toolbar({ editing, setEditing, canToggleSidebar }: Props) {
       </div>
       {inFolder && (
         <>
+          {!failed && <FileCommands />}
           {!failed && <FolderFilter />}
           <IconButton
             icon={RotateCw}

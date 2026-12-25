@@ -1,0 +1,52 @@
+import type { MenuParts } from "../../components/menu";
+import { useExplorer, useOperations } from "../../state/context";
+
+/** What can be done with the selection, for the context menu. */
+export function SelectionItems({ menu: Menu }: { menu: MenuParts }) {
+  const count = useExplorer((s) => s.selection.size);
+  const copy = useOperations((s) => s.copy);
+  const remove = useOperations((s) => s.remove);
+  const startRename = useExplorer((s) => s.startRename);
+  const only = useExplorer((s) => (s.selection.size === 1 ? [...s.selection][0] : undefined));
+  return (
+    <>
+      <Menu.Item shortcut="Ctrl+X" disabled={count === 0} onSelect={() => void copy(true)}>
+        Cut
+      </Menu.Item>
+      <Menu.Item shortcut="Ctrl+C" disabled={count === 0} onSelect={() => void copy(false)}>
+        Copy
+      </Menu.Item>
+      <Menu.Separator />
+      {only !== undefined && (
+        <Menu.Item
+          shortcut="F2"
+          onSelect={() => {
+            startRename(only);
+          }}
+        >
+          Rename
+        </Menu.Item>
+      )}
+      <Menu.Item shortcut="Delete" disabled={count === 0} onSelect={() => void remove(false)}>
+        Move to Recycle Bin
+      </Menu.Item>
+    </>
+  );
+}
+
+/** What can be done in the folder itself. */
+export function FolderItems({ menu: Menu }: { menu: MenuParts }) {
+  const createFolder = useOperations((s) => s.createFolder);
+  const paste = useOperations((s) => s.paste);
+  const canPaste = useOperations((s) => s.clipboard !== null);
+  return (
+    <>
+      <Menu.Item shortcut="Ctrl+Shift+N" onSelect={() => void createFolder()}>
+        New folder
+      </Menu.Item>
+      <Menu.Item shortcut="Ctrl+V" disabled={!canPaste} onSelect={() => void paste()}>
+        Paste
+      </Menu.Item>
+    </>
+  );
+}

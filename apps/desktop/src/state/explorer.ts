@@ -17,7 +17,7 @@ export const PAGE_SIZE = 200;
 export const MAX_PAGES = 40;
 const MAX_HISTORY = 200;
 /** The engine looks up at most this many names at once. */
-const MAX_LOCATED = 1000;
+const MAX_LOCATED = 10_000;
 
 export type Route =
   | { kind: "home" }

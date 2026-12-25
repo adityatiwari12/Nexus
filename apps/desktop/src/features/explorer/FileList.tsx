@@ -15,7 +15,7 @@ import { ContextMenu, contextParts as Menu } from "../../components/menu";
 import { ResizeHandle } from "../../components/ResizeHandle";
 import type { Entry } from "../../ipc/types";
 import { categoryOf, formatDate, formatSize, typeLabel } from "../../lib/format";
-import { useExplorer, useExplorerStore, useTabs } from "../../state/context";
+import { useExplorer, useExplorerStore, useOperations, useTabs } from "../../state/context";
 import { entryAt, pathOf, type ReadyFolder, routeTo } from "../../state/explorer";
 import {
   COLUMN,
@@ -24,7 +24,9 @@ import {
   ROW_HEIGHT,
   usePreferences,
 } from "../../state/preferences";
+import { FolderItems, SelectionItems } from "./FileCommands";
 import { FILE_LIST_ID } from "./focus";
+import { RenameInput } from "./RenameInput";
 import { ViewItems } from "./ViewItems";
 
 const HEADER_HEIGHT = 30;
@@ -47,10 +49,13 @@ interface RowProps {
   height: number;
   selected: boolean;
   active: boolean;
+  cut: boolean;
+  renaming: boolean;
 }
 
 /** Has no handlers: the list listens once for all rows. */
-const Row = memo(function Row({ index, entry, top, height, selected, active }: RowProps) {
+const Row = memo(function Row(props: RowProps) {
+  const { index, entry, top, height, selected, active, cut, renaming } = props;
   return (
     <div
       role="row"
@@ -68,12 +73,16 @@ const Row = memo(function Row({ index, entry, top, height, selected, active }: R
           <div
             role="gridcell"
             title={entry.name}
-            className={`flex min-w-0 items-center gap-2 px-2 ${entry.hidden ? "opacity-60" : ""}`}
+            className={`flex min-w-0 items-center gap-2 px-2 ${entry.hidden || cut ? "opacity-60" : ""}`}
           >
             <FileIcon category={categoryOf(entry)} size={height > 32 ? 20 : 16} />
-            <span dir="auto" className="truncate">
-              {entry.name}
-            </span>
+            {renaming ? (
+              <RenameInput entry={entry} />
+            ) : (
+              <span dir="auto" className="truncate">
+                {entry.name}
+              </span>
+            )}
             {entry.link && (
               <CornerUpRight size={12} role="img" aria-label="Link" className="shrink-0 text-muted" />
             )}
@@ -150,8 +159,11 @@ function copy(text: string) {
 }
 
 function EntryMenu({ folder, entry }: { folder: ReadyFolder; entry: Entry }) {
+  const several = useExplorer((s) => s.selection.size > 1);
   const activate = useExplorer((s) => s.activate);
   const openInBackground = useTabs((s) => s.openInBackground);
+  // These act on the clicked item, so they would mislead for a selection.
+  if (several) return <SelectionItems menu={Menu} />;
   return (
     <>
       <Menu.Item shortcut="Enter" onSelect={() => void activate(entry)}>
@@ -167,6 +179,8 @@ function EntryMenu({ folder, entry }: { folder: ReadyFolder; entry: Entry }) {
           Open in new tab
         </Menu.Item>
       )}
+      <Menu.Separator />
+      <SelectionItems menu={Menu} />
       <Menu.Separator />
       <Menu.Item
         onSelect={() => {
@@ -186,10 +200,12 @@ function EntryMenu({ folder, entry }: { folder: ReadyFolder; entry: Entry }) {
   );
 }
 
-function FolderMenu({ folder }: { folder: ReadyFolder }) {
+export function FolderMenu({ folder }: { folder: ReadyFolder }) {
   const refresh = useExplorer((s) => s.refresh);
   return (
     <>
+      <FolderItems menu={Menu} />
+      <Menu.Separator />
       <Menu.Item shortcut="F5" onSelect={() => void refresh()}>
         Refresh
       </Menu.Item>
@@ -218,6 +234,8 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
   const activate = useExplorer((s) => s.activate);
   const ensureRange = useExplorer((s) => s.ensureRange);
   const openInBackground = useTabs((s) => s.openInBackground);
+  const renamingId = useExplorer((s) => s.renamingId);
+  const cut = useOperations((s) => (s.cut?.listingId === folder.listingId ? s.cut.ids : null));
   const scroller = useRef<HTMLDivElement>(null);
   const [menuEntry, setMenuEntry] = useState<Entry | null>(null);
   // Returning to a tab restores its place in the list.
@@ -399,6 +417,7 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
           tabIndex={0}
           onKeyDown={onKeyDown}
           onMouseDown={(event) => {
+            if (event.target instanceof HTMLInputElement) return;
             const target = hit(event);
             if (event.button === 1 && target) event.preventDefault();
             if (event.button !== 1 && target) {
@@ -414,6 +433,7 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
           }}
           onDoubleClick={(event) => {
             const target = hit(event);
+            if (event.target instanceof HTMLInputElement) return;
             if (target && !event.ctrlKey && !event.shiftKey) void activate(target.entry);
           }}
           onAuxClick={(event) => {
@@ -458,6 +478,8 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
                   height={rowHeight}
                   selected={entry !== undefined && selection.has(entry.id)}
                   active={row.index === active}
+                  cut={entry !== undefined && (cut?.has(entry.id) ?? false)}
+                  renaming={entry !== undefined && entry.id === renamingId}
                 />
               );
             })}

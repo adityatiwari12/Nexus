@@ -1,4 +1,4 @@
-import { House, type LucideIcon, SunMoon } from "lucide-react";
+import { History, House, type LucideIcon, SunMoon } from "lucide-react";
 import { type ReactNode, useRef } from "react";
 import { DropdownMenu, dropdownParts as Menu } from "../../components/menu";
 import { ResizeHandle } from "../../components/ResizeHandle";
@@ -86,7 +86,13 @@ function ThemeMenu({ collapsed }: { collapsed: boolean }) {
   );
 }
 
-export function Sidebar({ places, collapsed }: { places: PlacesState; collapsed: boolean }) {
+interface Props {
+  places: PlacesState;
+  collapsed: boolean;
+  showActivity: () => void;
+}
+
+export function Sidebar({ places, collapsed, showActivity }: Props) {
   const width = usePreferences((s) => s.sidebarWidth);
   const setWidth = usePreferences((s) => s.setSidebarWidth);
   const route = useExplorer((s) => s.history.entries[s.history.index]);
@@ -142,7 +148,14 @@ export function Sidebar({ places, collapsed }: { places: PlacesState; collapsed:
           </>
         )}
       </nav>
-      <div className="p-2">
+      <div className="flex flex-col gap-px p-2">
+        <Item
+          icon={History}
+          label="Activity"
+          active={false}
+          collapsed={collapsed}
+          onClick={showActivity}
+        />
         <ThemeMenu collapsed={collapsed} />
       </div>
       {!collapsed && (

@@ -1,8 +1,8 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
-import { FakeApi, makeEntry } from "./test/fakeApi";
+import { FakeApi, makeEntry, makeOperation } from "./test/fakeApi";
 
 let api: FakeApi;
 const host = {
@@ -149,5 +149,92 @@ describe("App", () => {
     expect(await screen.findByText("1,000 selected")).toBeTruthy();
     await user.keyboard("{Escape}");
     expect(screen.queryByText(/selected/)).toBeNull();
+  });
+
+  it("renames in place and keeps the field open when the name is refused", async () => {
+    const user = await openDownloads();
+    await user.click(await screen.findByText("file-2.txt"));
+    await user.keyboard("{F2}");
+    const input = screen.getByRole<HTMLInputElement>("textbox", { name: "New name for file-2.txt" });
+    expect(input.value.slice(0, input.selectionEnd ?? 0)).toBe("file-2");
+    api.changeError = { code: "CONFLICT", message: "An item with this name already exists." };
+    // Delete edits the text; it must not delete the file.
+    await user.keyboard("{Delete}report{Enter}");
+    expect((await screen.findByRole("alert")).textContent).toContain("already exists");
+    expect(document.activeElement).toBe(input);
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("textbox", { name: /New name/ })).toBeNull();
+    expect(api.changes).toEqual([
+      { rename: { entry: { listingId: 1, entryId: 2 }, name: "report.txt" } },
+    ]);
+  });
+
+  it("confirms a permanent deletion with the safe answer focused", async () => {
+    const user = await openDownloads();
+    await user.click(await screen.findByText("file-2.txt"));
+    await user.keyboard("{Shift>}{Delete}{/Shift}");
+    const dialog = await screen.findByRole("dialog", { name: /Permanently delete “file-2.txt”/ });
+    expect(document.activeElement?.textContent).toBe("Keep");
+    // Shortcuts behind the dialog are off.
+    await user.keyboard("{Delete}{Enter}");
+    expect(dialog.isConnected).toBe(false);
+    expect(api.changes).toEqual([]);
+  });
+
+  it("asks about a conflict and passes the answer on", async () => {
+    const user = await openDownloads();
+    const details = { kind: "file" as const, size: 10, modifiedMs: 1_700_000_000_000 };
+    act(() => {
+      api.emit({
+        type: "changed",
+        operation: makeOperation({
+          id: 9,
+          state: "awaitingDecision",
+          finishedMs: null,
+          totalItems: 4,
+          doneItems: 0,
+          conflict: { id: 2, name: "a.pdf", incoming: details, existing: details },
+        }),
+        folders: [],
+        created: [],
+      });
+    });
+    await screen.findByRole("dialog", { name: "Work already has “a.pdf”" });
+    await user.click(screen.getByRole("checkbox"));
+    await user.click(screen.getByRole("button", { name: "Replace" }));
+    expect(api.changes).toEqual([
+      { resolve: { operationId: 9, conflictId: 2, action: "replace", applyToAll: true } },
+    ]);
+  });
+
+  it("reports results with undo, and lists them in Activity", async () => {
+    const user = await openDownloads();
+    api.history = [
+      makeOperation({ id: 5, kind: "recycle", totalItems: 3, doneItems: 3 }),
+      makeOperation({ id: 4, state: "interrupted", canUndo: false }),
+    ];
+    act(() => {
+      api.emit({ type: "changed", operation: makeOperation(), folders: [], created: [] });
+    });
+    const result = await screen.findByText("Copied “file-1.txt” to Work");
+    expect(result).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    expect(api.changes).toEqual([{ undo: 1 }]);
+    await user.click(screen.getByRole("button", { name: "Activity" }));
+    expect(await screen.findByText("Moved 3 items to the Recycle Bin")).toBeTruthy();
+    expect(screen.getByText(/Nexus closed while copying/)).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "Undo" })).toHaveLength(1);
+  });
+
+  it("offers folder commands in an empty folder", async () => {
+    const user = await openDownloads();
+    await user.dblClick(await screen.findByText("Work"));
+    const message = await screen.findByText("This folder is empty");
+    await user.pointer({ keys: "[MouseRight]", target: message });
+    await user.click(await screen.findByRole("menuitem", { name: /New folder/ }));
+    expect(api.changes).toEqual([{ createFolder: 2 }]);
+    await user.pointer({ keys: "[MouseRight]", target: message });
+    const paste = await screen.findByRole("menuitem", { name: /Paste/ });
+    expect(paste.getAttribute("aria-disabled")).toBe("true");
   });
 });

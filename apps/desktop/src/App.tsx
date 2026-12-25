@@ -1,7 +1,10 @@
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { Explorer } from "./features/explorer/Explorer";
-import { focusFolderFilter } from "./features/explorer/focus";
+import { FILE_LIST_ID, focusFolderFilter } from "./features/explorer/focus";
 import { Home } from "./features/home/Home";
+import { ActivityDialog } from "./features/operations/ActivityDialog";
+import { OperationBar } from "./features/operations/OperationBar";
+import { OperationDialogs } from "./features/operations/OperationDialogs";
 import { NoticeBar } from "./features/shell/NoticeBar";
 import { Sidebar } from "./features/shell/Sidebar";
 import { StatusBar } from "./features/shell/StatusBar";
@@ -11,12 +14,15 @@ import { toNexusError, type NexusApi } from "./ipc/client";
 import type { WindowApi } from "./ipc/window";
 import {
   ExplorerContext,
+  OperationsContext,
   type PlacesState,
   TabsContext,
   useExplorer,
+  useOperationsStore,
   useTabs,
   useTabsStore,
 } from "./state/context";
+import { createOperationsStore } from "./state/operations";
 import { usePreferences } from "./state/preferences";
 import { createTabsStore } from "./state/tabs";
 
@@ -46,8 +52,11 @@ function useTheme() {
 
 function useShortcuts(host: WindowApi, editAddress: () => void, closeTab: (id: number) => void) {
   const tabs = useTabsStore();
+  const operations = useOperationsStore();
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
+      // An open dialog must be answered first.
+      if (document.querySelector("dialog[open]")) return;
       const { activeId, tabs: all, open, cycle, activate } = tabs.getState();
       const explorer = all.find((tab) => tab.id === activeId)?.explorer.getState();
       if (!explorer) return;
@@ -81,6 +90,29 @@ function useShortcuts(host: WindowApi, editAddress: () => void, closeTab: (id: n
           if (tab) activate(tab.id);
         };
       }
+      const target = event.target instanceof Element ? event.target : null;
+      const typing = target?.closest("input, [role=menu]") !== null;
+      const files = operations.getState();
+      if (!typing) {
+        Object.assign(actions, {
+          "Ctrl+v": () => void files.paste(),
+          "Ctrl+z": () => void files.undo(),
+          "Ctrl+Shift+n": () => void files.createFolder(),
+        });
+      }
+      // Only where the selection is what the user is looking at.
+      if (target === document.body || target?.id === FILE_LIST_ID) {
+        Object.assign(actions, {
+          "Ctrl+c": () => void files.copy(false),
+          "Ctrl+x": () => void files.copy(true),
+          Delete: () => void files.remove(false),
+          "Shift+Delete": () => void files.remove(true),
+          F2: () => {
+            const [only, ...others] = explorer.selection;
+            if (only !== undefined && others.length === 0) explorer.startRename(only);
+          },
+        });
+      }
       const action = actions[keys];
       if (!action) return;
       event.preventDefault();
@@ -90,7 +122,7 @@ function useShortcuts(host: WindowApi, editAddress: () => void, closeTab: (id: n
     return () => {
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [tabs, host, editAddress, closeTab]);
+  }, [tabs, operations, host, editAddress, closeTab]);
 }
 
 function usePlaces(api: NexusApi): [PlacesState, () => void] {
@@ -116,6 +148,21 @@ function usePlaces(api: NexusApi): [PlacesState, () => void] {
   return [state, load];
 }
 
+/** Follows operations, and the clipboard whenever the window is used again. */
+function useFileOperations() {
+  const operations = useOperationsStore();
+  useEffect(() => {
+    const { watch, checkClipboard } = operations.getState();
+    const check = () => void checkClipboard();
+    void watch();
+    check();
+    window.addEventListener("focus", check);
+    return () => {
+      window.removeEventListener("focus", check);
+    };
+  }, [operations]);
+}
+
 function Shell({ api, host }: { api: NexusApi; host: WindowApi }) {
   const tabs = useTabsStore();
   const activeId = useTabs((s) => s.activeId);
@@ -134,13 +181,18 @@ function Shell({ api, host }: { api: NexusApi; host: WindowApi }) {
   const narrow = useMediaQuery("(max-width: 720px)");
   const collapsed = usePreferences((s) => s.sidebarCollapsed) || narrow;
   const sidebarWidth = usePreferences((s) => s.sidebarWidth);
+  const [showingActivity, setShowingActivity] = useState(false);
+  const showActivity = useCallback(() => {
+    setShowingActivity(true);
+  }, []);
   useTheme();
+  useFileOperations();
   useShortcuts(host, editAddress, closeTab);
   return (
     <div className="flex h-full flex-col bg-frame">
       <TitleBar host={host} closeTab={closeTab} inset={collapsed ? 48 : sidebarWidth} />
       <div className="flex min-h-0 flex-1">
-        <Sidebar places={places} collapsed={collapsed} />
+        <Sidebar places={places} collapsed={collapsed} showActivity={showActivity} />
         <div
           id="tab-content"
           role="tabpanel"
@@ -157,9 +209,19 @@ function Shell({ api, host }: { api: NexusApi; host: WindowApi }) {
           />
           {folder ? <Explorer folder={folder} /> : <Home places={places} retry={retryPlaces} />}
           <NoticeBar />
+          <OperationBar showDetails={showActivity} />
           {folder && <StatusBar />}
         </div>
       </div>
+      <OperationDialogs />
+      {showingActivity && (
+        <ActivityDialog
+          api={api}
+          close={() => {
+            setShowingActivity(false);
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -171,11 +233,14 @@ function ActiveTab({ children }: { children: ReactNode }) {
 
 export function App({ api, host }: { api: NexusApi; host: WindowApi }) {
   const [tabs] = useState(() => createTabsStore(api));
+  const [operations] = useState(() => createOperationsStore(api, tabs));
   return (
     <TabsContext value={tabs}>
-      <ActiveTab>
-        <Shell api={api} host={host} />
-      </ActiveTab>
+      <OperationsContext value={operations}>
+        <ActiveTab>
+          <Shell api={api} host={host} />
+        </ActiveTab>
+      </OperationsContext>
     </TabsContext>
   );
 }
