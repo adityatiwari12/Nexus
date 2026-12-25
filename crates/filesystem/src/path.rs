@@ -4,6 +4,7 @@ use nexus_shared_types::{ErrorCode, LocationInfo, NexusError, PathSegment};
 
 /// Longest path Windows supports, in UTF-16 units.
 const MAX_PATH_UNITS: usize = 32_767;
+const MAX_NAME_UNITS: usize = 255;
 
 /// Turns user-entered text into an absolute path without touching the disk.
 ///
@@ -75,6 +76,30 @@ fn split_root(text: &str) -> Option<(String, &str)> {
         return None;
     }
     Some((format!("{}:\\", letter.to_ascii_uppercase()), rest))
+}
+
+/// Checks a name the user chose for a file or folder.
+pub fn validate_name(name: &str) -> Result<(), NexusError> {
+    if name.trim().is_empty() {
+        return Err(invalid("Enter a name."));
+    }
+    if name.encode_utf16().count() > MAX_NAME_UNITS {
+        return Err(invalid("This name is longer than Windows supports."));
+    }
+    if name.chars().any(|c| {
+        c.is_control() || matches!(c, '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
+    }) {
+        return Err(invalid(
+            "A name can’t contain any of these characters: \\ / : * ? \" < > |",
+        ));
+    }
+    if name.ends_with(['.', ' ']) {
+        return Err(invalid("A name can’t end with a dot or a space."));
+    }
+    if is_ambiguous_name(name) {
+        return Err(invalid("Windows reserves this name."));
+    }
+    Ok(())
 }
 
 /// Whether Win32 would silently resolve this name to something else, such as
@@ -201,6 +226,23 @@ mod tests {
         }
         for name in ["report.txt", "console", "com10", ".gitignore", " lead"] {
             assert!(!is_ambiguous_name(name), "{name:?}");
+        }
+    }
+
+    #[test]
+    fn new_names_must_be_plain_file_names() {
+        for name in [".gitignore", "a.b.c", " lead", "données 数据", "COM10"] {
+            assert!(validate_name(name).is_ok(), "{name:?}");
+        }
+        let long = "a".repeat(256);
+        for name in [
+            "", "  ", "..", ".", "a.", "a ", r"..\a", "a/b", "a:b", "nul.txt", "a\n", &long,
+        ] {
+            assert_eq!(
+                validate_name(name).unwrap_err().code,
+                ErrorCode::InvalidPath,
+                "{name:?}"
+            );
         }
     }
 

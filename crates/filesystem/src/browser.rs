@@ -1,5 +1,5 @@
 use std::{
-    collections::{HashMap, VecDeque},
+    collections::{HashMap, HashSet, VecDeque},
     fs,
     os::windows::fs::MetadataExt,
     path::PathBuf,
@@ -7,8 +7,9 @@ use std::{
 };
 
 use nexus_shared_types::{
-    DirectoryPage, Entry, EntryKind, EntryRef, ErrorCode, ListRequest, Location, NexusError,
-    OpenRequest, PageRequest, ViewOptions,
+    DirectoryPage, Entry, EntryIdsRequest, EntryKind, EntryPosition, EntryRef, ErrorCode,
+    ListRequest, LocateRequest, Location, NexusError, OpenRequest, PageRequest, Selection,
+    ViewOptions,
 };
 
 use crate::{
@@ -25,11 +26,21 @@ const MAX_REQUEST_ID_LENGTH: usize = 64;
 /// Longer than any file name, so a longer filter cannot match.
 const MAX_FILTER_LENGTH: usize = 1024;
 const MAX_EARLY_CANCELLATIONS: usize = 64;
+const MAX_LOCATED_NAMES: usize = 1000;
 
 /// A validated file, ready to be handed to the Windows shell.
 #[derive(Debug, PartialEq, Eq)]
 pub struct OpenTarget {
     pub path: PathBuf,
+}
+
+/// A listed item the user wants to act on. Not yet compared with the disk.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Target {
+    pub path: PathBuf,
+    pub directory: bool,
+    /// Creation time when the folder was read.
+    pub created: u64,
 }
 
 struct Listing {
@@ -148,6 +159,52 @@ impl Browser {
         Ok(OpenTarget { path })
     }
 
+    /// The exact folder a listing was read from.
+    pub fn folder(&self, listing_id: u64) -> Result<PathBuf, NexusError> {
+        Ok(self.listing(listing_id)?.snapshot.path.clone())
+    }
+
+    /// Resolves entries to exact paths, each at most once, in display order
+    /// of the identifiers given.
+    pub fn targets(&self, selection: &Selection) -> Result<Vec<Target>, NexusError> {
+        let listing = self.listing(selection.listing_id)?;
+        let mut seen = HashSet::new();
+        selection
+            .entry_ids
+            .iter()
+            .filter(|&&id| seen.insert(id))
+            .map(|&id| target(&listing, id))
+            .collect()
+    }
+
+    pub fn entry_ids(&self, request: &EntryIdsRequest) -> Result<Vec<u32>, NexusError> {
+        check(&request.view)?;
+        let order = self.listing(request.listing_id)?.order(&request.view);
+        let end = (request.end as usize).min(order.len());
+        let start = (request.start as usize).min(end);
+        Ok(order[start..end].to_vec())
+    }
+
+    /// Finds entries by name. Names that are not in the view are left out.
+    pub fn locate(&self, request: &LocateRequest) -> Result<Vec<EntryPosition>, NexusError> {
+        check(&request.view)?;
+        if request.names.len() > MAX_LOCATED_NAMES {
+            return Err(NexusError::new(ErrorCode::Unsupported, "Too many names."));
+        }
+        let listing = self.listing(request.listing_id)?;
+        let names: HashSet<&str> = request.names.iter().map(String::as_str).collect();
+        Ok(listing
+            .order(&request.view)
+            .iter()
+            .zip(0..)
+            .filter(|&(&id, _)| {
+                let name = listing.snapshot.entries[id as usize].name.to_string_lossy();
+                names.contains(name.as_ref())
+            })
+            .map(|(&id, index)| EntryPosition { id, index })
+            .collect())
+    }
+
     fn begin(&self, request_id: &str) -> Result<CancelFlag, NexusError> {
         if request_id.is_empty() || request_id.len() > MAX_REQUEST_ID_LENGTH {
             return Err(NexusError::new(
@@ -175,19 +232,8 @@ impl Browser {
     /// The exact path of a listed entry, and whether it was a directory.
     fn entry_path(&self, entry: EntryRef) -> Result<(PathBuf, bool), NexusError> {
         let listing = self.listing(entry.listing_id)?;
-        let raw = listing
-            .snapshot
-            .entries
-            .get(entry.entry_id as usize)
-            .ok_or_else(stale)?;
-        if path::is_ambiguous_name(&raw.name.to_string_lossy()) {
-            return Err(NexusError::new(
-                ErrorCode::Unsupported,
-                "Windows could open a different item because this name is reserved or ends \
-                 with a dot or space.",
-            ));
-        }
-        Ok((listing.snapshot.path.join(&raw.name), raw.is_directory()))
+        let target = target(&listing, entry.entry_id)?;
+        Ok((target.path, target.directory))
     }
 
     fn listing(&self, id: u64) -> Result<Arc<Listing>, NexusError> {
@@ -215,6 +261,26 @@ impl Browser {
         }
         listing
     }
+}
+
+fn target(listing: &Listing, id: u32) -> Result<Target, NexusError> {
+    let raw = listing
+        .snapshot
+        .entries
+        .get(id as usize)
+        .ok_or_else(stale)?;
+    if path::is_ambiguous_name(&raw.name.to_string_lossy()) {
+        return Err(NexusError::new(
+            ErrorCode::Unsupported,
+            "Windows could use a different item because this name is reserved or ends with a \
+             dot or space.",
+        ));
+    }
+    Ok(Target {
+        path: listing.snapshot.path.join(&raw.name),
+        directory: raw.is_directory(),
+        created: raw.created,
+    })
 }
 
 fn check(view: &ViewOptions) -> Result<(), NexusError> {

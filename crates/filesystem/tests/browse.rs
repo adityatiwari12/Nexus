@@ -6,8 +6,8 @@ use std::{fs, os::windows::ffi::OsStringExt, path::Path, process::Command};
 
 use nexus_filesystem::Browser;
 use nexus_shared_types::{
-    DirectoryPage, EntryKind, EntryRef, ErrorCode, ListRequest, Location, NexusError, OpenRequest,
-    PageRequest, SortDirection, SortKey, ViewOptions,
+    DirectoryPage, EntryIdsRequest, EntryKind, EntryRef, ErrorCode, ListRequest, LocateRequest,
+    Location, NexusError, OpenRequest, PageRequest, Selection, SortDirection, SortKey, ViewOptions,
 };
 
 const VIEW: ViewOptions = ViewOptions {
@@ -359,4 +359,62 @@ fn oversized_filter_is_rejected() {
     oversized.view.filter = "x".repeat(2_000);
     let error = Browser::default().list(&oversized).unwrap_err();
     assert_eq!(error.code, ErrorCode::Unsupported);
+}
+
+#[test]
+fn a_range_of_the_view_becomes_exact_targets() {
+    let dir = tempfile::tempdir().unwrap();
+    for name in ["c.txt", "a.txt", "b.txt"] {
+        fs::write(dir.path().join(name), "").unwrap();
+    }
+    let browser = Browser::default();
+    let page = list(&browser, dir.path()).unwrap();
+    let mut ids = browser
+        .entry_ids(&EntryIdsRequest {
+            listing_id: page.listing_id,
+            view: VIEW,
+            start: 1,
+            end: 99,
+        })
+        .unwrap();
+    ids.push(ids[0]);
+    let targets = browser
+        .targets(&Selection {
+            listing_id: page.listing_id,
+            entry_ids: ids,
+        })
+        .unwrap();
+    let paths: Vec<_> = targets.iter().map(|t| t.path.clone()).collect();
+    assert_eq!(paths, [dir.path().join("b.txt"), dir.path().join("c.txt")]);
+    assert!(targets.iter().all(|t| t.created != 0 && !t.directory));
+    assert_eq!(browser.folder(page.listing_id).unwrap(), dir.path());
+
+    let unknown = Selection {
+        listing_id: page.listing_id,
+        entry_ids: vec![99],
+    };
+    assert_eq!(
+        browser.targets(&unknown).unwrap_err().code,
+        ErrorCode::StaleEntry
+    );
+}
+
+#[test]
+fn locates_names_in_the_current_order() {
+    let dir = tempfile::tempdir().unwrap();
+    for name in ["c.txt", "a.txt", "b.txt"] {
+        fs::write(dir.path().join(name), "").unwrap();
+    }
+    let browser = Browser::default();
+    let page = list(&browser, dir.path()).unwrap();
+    let found = browser
+        .locate(&LocateRequest {
+            listing_id: page.listing_id,
+            view: VIEW,
+            names: vec!["b.txt".into(), "missing".into()],
+        })
+        .unwrap();
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].index, 1);
+    assert_eq!(found[0].id, page.entries[1].id);
 }

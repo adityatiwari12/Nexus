@@ -59,6 +59,8 @@ pub struct RawEntry {
     pub link: bool,
     pub size: u64,
     pub modified_ms: Option<i64>,
+    /// Raw creation time, used to notice that a name now means another item.
+    pub created: u64,
 }
 
 impl RawEntry {
@@ -91,12 +93,13 @@ impl RawEntry {
             link,
             size: metadata.file_size(),
             modified_ms: modified_ms(&metadata),
+            created: metadata.creation_time(),
         })
     }
 }
 
 /// Some filesystems report zero when they do not record a time.
-fn modified_ms(metadata: &Metadata) -> Option<i64> {
+pub fn modified_ms(metadata: &Metadata) -> Option<i64> {
     let filetime = i64::try_from(metadata.last_write_time()).ok()?;
     (filetime != 0).then(|| (filetime - UNIX_EPOCH_AS_FILETIME).div_euclid(10_000))
 }

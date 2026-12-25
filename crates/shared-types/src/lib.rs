@@ -5,11 +5,17 @@
 
 mod error;
 mod listing;
+mod operation;
 mod places;
 
 pub use error::{ErrorCode, NexusError};
 pub use listing::{
     DirectoryPage, Entry, EntryKind, EntryRef, ListRequest, Location, LocationInfo, OpenRequest,
     PageRequest, PathSegment, SortDirection, SortKey, ViewOptions,
+};
+pub use operation::{
+    ClipboardRequest, ClipboardState, Conflict, ConflictAction, DeleteRequest, EntryIdsRequest,
+    EntryPosition, Failure, ItemDetails, LocateRequest, Operation, OperationEvent, OperationKind,
+    OperationState, PasteRequest, RenameRequest, ResolveRequest, Selection,
 };
 pub use places::{KnownFolder, KnownFolderKind, Places, Volume, VolumeKind};

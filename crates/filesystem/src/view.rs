@@ -61,6 +61,7 @@ mod tests {
             link: false,
             size,
             modified_ms: modified,
+            created: 0,
         }
     }
 
