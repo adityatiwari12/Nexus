@@ -7,8 +7,10 @@ A local-first file explorer for Windows, built with Rust, Tauri 2 and React.
 ## What works
 
 - Home with your Windows folders and drives, including drive capacity
+- Tabs, each with its own history
 - Folder browsing with back, forward, up, breadcrumbs and an editable path
-- Sorting, hidden items, three row heights, and lists that stay responsive with tens of thousands of files
+- A filter for the names in the current folder
+- Sorting, resizable columns, hidden items, three row heights, and lists that stay responsive with tens of thousands of files
 - Opening files in their default app, with a confirmation before downloading cloud-only files
 - Clear messages for missing, denied and disconnected locations
 - Light, dark and system themes
@@ -67,9 +69,17 @@ cargo test --workspace
 | Alt+Left, Alt+Right | Back, forward |
 | Alt+Up | Up one level |
 | Ctrl+L | Edit the path |
+| Ctrl+F | Filter this folder |
+| Ctrl+T, Ctrl+W | New tab, close tab |
+| Ctrl+Tab, Ctrl+Shift+Tab | Next, previous tab |
+| Ctrl+1 to Ctrl+8, Ctrl+9 | Go to that tab, last tab |
+| Ctrl+B | Show or collapse the sidebar |
 | F5, Ctrl+R | Refresh |
 | Arrows, Page Up, Page Down, Home, End | Move in the file list |
 | Enter | Open |
+| Ctrl+Enter, middle click | Open folder in a new tab |
+| Menu key, Shift+F10 | Context menu |
+| Alt+Space | Window menu |
 
 ## Layout
 

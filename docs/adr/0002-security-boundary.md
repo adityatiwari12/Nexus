@@ -8,7 +8,7 @@ File names and paths are untrusted, and a compromised web view must gain as litt
 
 ## Decision
 
-- The window may call only the commands listed in `src-tauri/capabilities/main.json`. No Tauri core, filesystem, shell or other plugin permission is granted.
+- The window may call only the commands listed in `src-tauri/capabilities/main.json`. The only Tauri core permissions move, minimize, maximize and close the window, because Nexus draws its own title bar. No filesystem, shell or other plugin permission is granted.
 - The production content security policy allows only bundled scripts and styles, and connections only to Tauri IPC.
 - Typed paths must be absolute drive or share paths. Device and verbatim paths, alternate data streams, and names that Win32 would rewrite (`CON`, `report.`) are refused, not interpreted. Entries with such names are listed but cannot be opened.
 - Only listed entries can be opened, never a path supplied by the interface. Files open with their default verb and no arguments, so Windows applies its usual checks to downloaded files.

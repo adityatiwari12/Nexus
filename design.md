@@ -29,39 +29,43 @@ The image's appeal comes from whitespace, hierarchy, geometry and restrained col
 
 ## 2. Design tokens
 
-Use CSS variables mapped into Tailwind. Sizes are logical CSS pixels; adapt to Windows DPI.
+Revised 2026-12-26 for the premium desktop redesign. `apps/desktop/src/tokens/tokens.css` is the source of truth, and a test checks its contrast against WCAG AA in both themes. Sizes are logical CSS pixels; check them at 125% Windows scaling, a common laptop setting, before changing them.
 
-| Token | Light | Dark |
-|---|---|---|
-| canvas | #F5F6FA | #12131A |
-| surface | #FFFFFF | #1A1C25 |
-| surface-subtle | #F8F8FC | #20222D |
-| rail | #F1F0FA | #181923 |
-| text-primary | #18182B | #F0F1F7 |
-| text-secondary | #555B70 | #B2B7CB |
-| text-muted | #676C80 | #949BB0 |
-| border | #E4E5EE | #343746 |
-| accent | #6254DC | #A69AFF |
-| accent-hover | #5143C8 | #BCB3FF |
-| accent-solid | #6254DC | #6254DC |
-| accent-solid-text | #FFFFFF | #FFFFFF |
-| accent-soft | #EEEBFF | #302950 |
-| focus | #6254DC | #B2A8FF |
-| success | #177A57 | #70D6A6 |
-| warning | #9B5C00 | #F4BE71 |
-| danger | #B52F4D | #FF9DAD |
-| shadow | rgba(24,24,43,.08) | rgba(0,0,0,.20) |
+The window has three layers. The title bar and sidebar form one quiet **frame**. Content is a brighter **surface** set into it. Menus are **raised** above both. Neutral grays separate the layers; violet is reserved for the brand mark, selection, focus, the current place and primary buttons.
 
-Validate every real foreground/background pair against WCAG AA. Communicate status with icons and labels, not color alone.
+| Token | Light | Dark | Use |
+|---|---|---|---|
+| frame | #EBEBF0 | #141417 | Title bar and sidebar |
+| surface | #FFFFFF | #1E1E22 | Content |
+| raised | #FFFFFF | #29292F | Menus and notices |
+| field | #F3F3F6 | #28282E | Text fields |
+| hover | #F3F3F6 | #28282D | Hover on content |
+| hover-frame | #DFDFE6 | #25252A | Hover and current place on the frame |
+| pressed | #E6E6EC | #323238 | Pressed, open or highlighted |
+| selected | #E5E1FD | #37325F | Selection while the list has focus |
+| selected-inactive | #EBEBEF | #2E2E35 | Selection without focus |
+| border | #E4E4E9 | #2D2D33 | Dividers |
+| border-strong | #CDCDD6 | #43434C | Menu edges, meters, scrollbars |
+| text-primary | #1B1B20 | #EDEDF1 | Names and headings |
+| text-secondary | #55555F | #B3B3BD | Metadata and icons |
+| text-muted | #666671 | #9696A2 | Labels and hints |
+| accent | #5B4DD6 | #ACA1FF | Brand mark, current place, check marks |
+| accent-solid | #6254DC | #6254DC | Primary button |
+| accent-solid-hover | #5143C8 | #7062E4 | Primary button hover |
+| accent-solid-text | #FFFFFF | #FFFFFF | Text on solid colors |
+| focus | #6254DC | #ACA1FF | Focus ring |
+| warning | #935600 | #F0B866 | Notices |
+| danger | #B52F4D | #FF9DAD | Nearly full drives |
+| danger-solid | #C42B1C | #C42B1C | Close button hover |
 
-- Font: Segoe UI Variable, Segoe UI, sans-serif; optional locally bundled Inter. Monospace: Cascadia Mono, Consolas.
-- Type: 11px micro-labels only, 12px metadata, 13–14px file rows and controls, 16px section heading, 22px page title, 28px Home heading. Line height 1.3–1.5.
-- Weight: 400 body, 500 controls, 600 headings and selection.
-- Spacing: 4, 8, 12, 16, 20, 24, 32.
-- Radius: 6px inputs, 8px compact controls, 12px panels, 16px cards and dialogs.
-- Borders: 1 logical px; shadow only on floating layers and Home panels. No shadow per file row.
-- Icons: Lucide-style 1.75px stroke, 16/18/20px. File-type glyphs with semantic colors. Use text labels on unfamiliar actions.
-- Motion: 100–150ms color/opacity, 150–180ms overlay. No layout entrance animation or per-row animation. Honor reduced motion.
+File-type colors (`--file-*`) appear only in file glyphs. The Type column always repeats the same information in words.
+
+- Font: Segoe UI Variable in its Small, Text and Display cuts, falling back to Segoe UI.
+- Type: 12px metadata with tabular figures, 13px rows and controls, 14px message titles, 22px Home heading. Weight 400, and 600 for headings and the current item.
+- Radius: 4px rows, 6px controls, 10px menus and the content surface.
+- Borders: 1px. Only menus have a shadow.
+- Icons: Lucide at 1.75px stroke for actions; solid colored glyphs from `FileIcon` for files.
+- Motion: none on rows or navigation. State changes are immediate.
 
 ## 3. Desktop shell
 
@@ -69,15 +73,15 @@ Target 1440 × 900, minimum usable 1024 × 640. Test 100/125/150/200% Windows sc
 
 | Region | Geometry and role |
 |---|---|
-| Title bar | 44px high; app mark, tabs, new tab, native window controls |
-| Left sidebar | 216px expanded; 56px collapsed; resizable 176–296px |
-| Navigation toolbar | 52px; back/forward/up, breadcrumb address field, persistent search |
-| Command row | 42px; New, copy, paste, rename, delete, sort, view, overflow |
+| Title bar | 40px high; app mark, tabs, new tab, window controls. Drawn by Nexus; dragging, double-click maximize, the Windows system menu (right-click or Alt+Space) and resizing are kept |
+| Left sidebar | 200px expanded; 48px collapsed; resizable 160–296px |
+| Toolbar | 44px; sidebar toggle, back/forward/up, breadcrumb, folder filter, refresh, view options |
+| File commands | New, copy, paste, rename and delete join the toolbar and context menu with Milestone 2; no separate row |
 | Main content | flexible; 20px Home gutter, 12px file list gutter |
 | Inspector | optional 300px, resizable 256–440px |
-| Status bar | 28px; item count, selection, scope, index health and queued operations |
-| File row | standard 36px; compact 30px; comfortable 44px |
-| Column header | 32px; adjustable, sortable columns |
+| Status bar | 26px, hidden on Home; item count, selection, scope, index health and queued operations |
+| File row | standard 30px; compact 26px; comfortable 38px |
+| Column header | 30px; adjustable, sortable columns. Spare width stays at the end so columns remain close together |
 | Command palette | centered, 640px max width, 90% viewport limit |
 
     ┌───────────────────────────────────────────────────────────────────┐
@@ -111,7 +115,7 @@ Prefer native titlebar; custom chrome must retain Windows system menu, snap/maxi
 An original modular workspace with a restrained, airy feel.
 
 - Heading “Home”, prominent search with placeholder “PDFs from last week” and Ctrl+K hint.
-- Quick Access cards: Downloads, Documents, PDFs, Images, Videos, Favorites. Adaptive 2–4 columns; cards 96–112px high, 16px padding, modest violet icon tile, useful title and optional real count. Show indexing state for partial counts.
+- Quick access as a compact grid of borderless rows: icon, name and path. Not cards. Counts appear only once they are real; show indexing state for partial counts.
 - Recent files: max 8 rows with name/time/source if known; View all opens Recent.
 - Sources: ChatGPT, WhatsApp, browser, Other, Unknown, only where applicable. Clicking opens a filtered collection.
 - Downloads activity: completed actions, pending review and Undo if available.
@@ -184,7 +188,7 @@ Shortcuts: Ctrl+T new tab; Ctrl+W close tab; Ctrl+Tab next tab; Alt+Left/Right h
 
 - Keyboard navigation, visible focus, semantic roles, accessible names, logical tab order, screen-reader selection and operation announcements. Retain focused virtual row.
 - WCAG AA contrast; test Windows high contrast, reduced motion, 150/200% DPI, long Unicode and RTL names.
-- Minimum hit region 32px, major controls ≥36px. No clipped labels or hidden required information.
+- Minimum hit region 28px for controls and 26px for rows; the comfortable row height offers more. No clipped labels or hidden required information.
 - No synchronous disk traversal, preview decoding, content parsing or giant list rendering on UI thread. Cancel stale search; stream meaningful updates in batches.
 - Cache thumbnails with memory/disk budgets. Avoid spinner flashes on fast requests, fake delays and decorative motion.
 - For multi-item operations, show real counts/byte progress, conflicts and cancellation with partial outcome.
