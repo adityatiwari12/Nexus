@@ -1,13 +1,22 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main",
-  "description": "The complete set of requests the main window may make. No Tauri core or plugin permissions are granted.",
-  "windows": ["main"],
+  "description": "The complete set of requests the main window may make: Nexus commands, and control of its own frame because it draws its own title bar.",
+  "windows": [
+    "main"
+  ],
   "permissions": [
     "allow-list-directory",
     "allow-list-page",
     "allow-cancel-request",
     "allow-open-entry",
-    "allow-places"
+    "allow-places",
+    "allow-show-window-menu",
+    "core:window:allow-start-dragging",
+    "core:window:allow-internal-toggle-maximize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-is-maximized",
+    "core:window:allow-minimize",
+    "core:window:allow-close"
   ]
 }

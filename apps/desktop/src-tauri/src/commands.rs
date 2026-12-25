@@ -7,7 +7,7 @@ use nexus_filesystem::Browser;
 use nexus_shared_types::{
     DirectoryPage, ErrorCode, ListRequest, NexusError, OpenRequest, PageRequest, Places,
 };
-use tauri::{State, async_runtime};
+use tauri::{State, WebviewWindow, async_runtime};
 
 type Engine<'a> = State<'a, Arc<Browser>>;
 
@@ -62,4 +62,18 @@ pub async fn places() -> Result<Places, NexusError> {
         })
     })
     .await
+}
+
+/// Opens the Windows window menu for the calling window only.
+#[tauri::command]
+pub async fn show_window_menu(window: WebviewWindow, at_pointer: bool) -> Result<(), NexusError> {
+    let failed = |_| NexusError::new(ErrorCode::IoError, "The window is not available.");
+    let handle = window.hwnd().map_err(failed)?.0 as isize;
+    // Menus belong to the thread that owns the window.
+    window
+        .run_on_main_thread(move || {
+            // The menu is optional: every command in it has another control.
+            let _ = nexus_platform_win::show_window_menu(handle, at_pointer);
+        })
+        .map_err(failed)
 }

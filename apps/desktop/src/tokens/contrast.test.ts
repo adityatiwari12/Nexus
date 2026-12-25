@@ -25,24 +25,31 @@ function contrast(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
+const layers = ["frame", "surface", "raised", "field", "hover", "hover-frame", "pressed"];
 const pairs = [
-  ...["canvas", "surface", "surface-subtle", "rail", "accent-soft"].flatMap((background) =>
+  ...[...layers, "selected", "selected-inactive"].flatMap((background) =>
     ["text-primary", "text-secondary"].map((text) => [text, background]),
   ),
-  ["text-muted", "surface"],
-  ["text-muted", "surface-subtle"],
-  ["text-muted", "canvas"],
-  ["text-muted", "rail"],
+  ...["frame", "surface", "raised", "field"].map((background) => ["text-muted", background]),
   ["accent", "surface"],
-  ["accent", "accent-soft"],
+  ["accent", "frame"],
+  ["accent", "raised"],
+  ["accent", "hover-frame"],
   ["accent-solid-text", "accent-solid"],
   ["danger", "surface"],
-  ["warning", "surface"],
+  ["warning", "raised"],
 ] as [string, string][];
 
 describe.each([":root", '[data-theme="dark"]'])("theme %s", (selector) => {
+  const theme = { ...tokens(":root"), ...tokens(selector) };
+
   it.each(pairs)("%s on %s meets WCAG AA", (text, background) => {
-    const theme = tokens(selector);
     expect(contrast(theme[text] ?? "", theme[background] ?? "")).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("keeps the focus ring distinguishable on every layer", () => {
+    for (const layer of ["frame", "surface", "raised", "field", "selected"]) {
+      expect(contrast(theme.focus ?? "", theme[layer] ?? "")).toBeGreaterThanOrEqual(3);
+    }
   });
 });

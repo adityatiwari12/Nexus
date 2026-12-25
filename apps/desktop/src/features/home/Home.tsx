@@ -1,28 +1,26 @@
-import { createElement, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import type { Volume } from "../../ipc/types";
 import { formatSize } from "../../lib/format";
 import { useExplorer, type PlacesState } from "../../state/context";
-import { KNOWN_FOLDERS, volumeIcon, volumeName } from "../shell/places";
-
-const CARD =
-  "rounded-card border border-border bg-surface p-4 text-left shadow-[0_2px_8px_var(--shadow)] transition-colors duration-100 enabled:hover:border-accent";
+import { KNOWN_FOLDERS, VOLUME_ICONS, volumeName } from "../shell/places";
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section>
-      <h2 className="mb-3 text-[16px] font-semibold">{title}</h2>
+      <h2 className="mb-1.5 px-3 font-semibold text-secondary">{title}</h2>
       {children}
     </section>
   );
 }
 
-function VolumeCard({ volume }: { volume: Volume }) {
+function VolumeRow({ volume }: { volume: Volume }) {
   const navigate = useExplorer((s) => s.navigate);
+  const Icon = VOLUME_ICONS[volume.kind];
   const name = volumeName(volume);
   const { totalBytes: total, freeBytes: free } = volume;
   const measured = total !== null && free !== null && total > 0;
   const used = measured ? Math.round(((total - free) / total) * 100) : 0;
-  let detail = "Capacity not checked";
+  let detail = "Space not checked";
   if (measured) detail = `${formatSize(free)} free of ${formatSize(total)}`;
   else if (volume.ready === false) detail = "Not ready";
   return (
@@ -31,33 +29,28 @@ function VolumeCard({ volume }: { volume: Volume }) {
       disabled={volume.ready === false}
       title={volume.path}
       onClick={() => void navigate(volume.path)}
-      className={`${CARD} disabled:opacity-60`}
+      className="grid h-11 w-full grid-cols-[20px_minmax(120px,1fr)_minmax(80px,220px)_170px] items-center gap-3 rounded-control px-3 text-left enabled:hover:bg-hover enabled:active:bg-pressed disabled:opacity-50"
     >
-      <span className="flex items-center gap-3">
-        {createElement(volumeIcon(volume), {
-          size: 20,
-          strokeWidth: 1.75,
-          "aria-hidden": true,
-          className: "shrink-0 text-accent",
-        })}
-        <span className="truncate font-semibold">{name}</span>
-      </span>
-      {measured && (
+      <Icon size={18} strokeWidth={1.5} aria-hidden className="text-secondary" />
+      <span className="truncate">{name}</span>
+      {measured ? (
         <span
           role="meter"
           aria-label={`${name} space used`}
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={used}
-          className="mt-3 block h-1.5 overflow-hidden rounded-full bg-border"
+          className="block h-1 overflow-hidden rounded-full bg-border-strong"
         >
           <span
-            className={`block h-full rounded-full ${used >= 90 ? "bg-danger" : "bg-accent"}`}
+            className={`block h-full rounded-full ${used >= 90 ? "bg-danger" : "bg-secondary"}`}
             style={{ width: `${used}%` }}
           />
         </span>
+      ) : (
+        <span />
       )}
-      <span className="mt-2 block text-[12px] text-secondary">{detail}</span>
+      <span className="text-right text-meta text-secondary">{detail}</span>
     </button>
   );
 }
@@ -65,53 +58,54 @@ function VolumeCard({ volume }: { volume: Volume }) {
 export function Home({ places, retry }: { places: PlacesState; retry: () => void }) {
   const navigate = useExplorer((s) => s.navigate);
   return (
-    <main className="flex min-h-0 flex-1 flex-col gap-8 overflow-y-auto p-5">
-      <h1 className="text-[28px] leading-tight font-semibold">Home</h1>
-      {places.status === "loading" && (
-        <p role="status" className="reveal-late text-secondary">
-          Finding your folders and drives…
-        </p>
-      )}
-      {places.status === "error" && (
-        <div role="alert">
-          <p>{places.error.message}</p>
-          <button type="button" onClick={retry} className="mt-2 h-9 font-medium text-accent">
-            Try again
-          </button>
-        </div>
-      )}
-      {places.status === "ready" && (
-        <>
-          <Section title="Folders">
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-4">
-              {places.places.knownFolders.map(({ kind, path }) => {
-                const { label, icon: Icon } = KNOWN_FOLDERS[kind];
-                return (
-                  <button
-                    key={kind}
-                    type="button"
-                    title={path}
-                    onClick={() => void navigate(path)}
-                    className={`${CARD} flex h-24 flex-col justify-between`}
-                  >
-                    <span className="grid size-8 place-items-center rounded-control bg-accent-soft text-accent">
-                      <Icon size={18} strokeWidth={1.75} aria-hidden />
-                    </span>
-                    <span className="font-semibold">{label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </Section>
-          <Section title="Drives">
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-4">
+    <main className="min-h-0 flex-1 overflow-y-auto">
+      <div className="flex max-w-3xl flex-col gap-7 px-4 py-6">
+        <h1 className="px-3 font-display text-[22px] leading-tight font-semibold">Home</h1>
+        {places.status === "loading" && (
+          <p role="status" className="reveal-late px-3 text-secondary">
+            Finding your folders and drives…
+          </p>
+        )}
+        {places.status === "error" && (
+          <div role="alert" className="px-3">
+            <p className="mb-3">{places.error.message}</p>
+            <button type="button" onClick={retry} className="button-primary">
+              Try again
+            </button>
+          </div>
+        )}
+        {places.status === "ready" && (
+          <>
+            <Section title="Folders">
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(210px,1fr))]">
+                {places.places.knownFolders.map(({ kind, path }) => {
+                  const { label, icon: Icon } = KNOWN_FOLDERS[kind];
+                  return (
+                    <button
+                      key={kind}
+                      type="button"
+                      title={path}
+                      onClick={() => void navigate(path)}
+                      className="flex h-13 min-w-0 items-center gap-3 rounded-control px-3 text-left hover:bg-hover active:bg-pressed"
+                    >
+                      <Icon size={18} strokeWidth={1.5} aria-hidden className="shrink-0 text-secondary" />
+                      <span className="min-w-0">
+                        <span className="block truncate">{label}</span>
+                        <span className="block truncate text-meta text-muted">{path}</span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </Section>
+            <Section title="Drives">
               {places.places.volumes.map((volume) => (
-                <VolumeCard key={volume.path} volume={volume} />
+                <VolumeRow key={volume.path} volume={volume} />
               ))}
-            </div>
-          </Section>
-        </>
-      )}
+            </Section>
+          </>
+        )}
+      </div>
     </main>
   );
 }

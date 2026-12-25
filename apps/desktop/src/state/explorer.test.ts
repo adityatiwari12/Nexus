@@ -61,6 +61,15 @@ describe("navigation", () => {
     expect(state().folder).toMatchObject({ status: "ready", total: 0 });
   });
 
+  it.each([
+    ["C:\\A\\gone", "C:\\A"],
+    ["C:\\gone", "C:\\"],
+  ])("goes up from the missing folder %s", async (path, parent) => {
+    await state().navigate(path);
+    await state().up();
+    expect(route()).toMatchObject({ path: parent });
+  });
+
   it("cancels a slow request and ignores its late answer", async () => {
     let release: () => void = () => undefined;
     api.gate = new Promise((resolve) => (release = resolve));

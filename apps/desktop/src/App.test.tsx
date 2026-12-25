@@ -1,10 +1,17 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { FakeApi, makeEntry } from "./test/fakeApi";
 
 let api: FakeApi;
+const host = {
+  minimize: () => Promise.resolve(),
+  toggleMaximize: () => Promise.resolve(),
+  close: vi.fn(() => Promise.resolve()),
+  isMaximized: () => Promise.resolve(false),
+  showMenu: () => Promise.resolve(),
+};
 const downloads = "C:\\Users\\t\\Downloads";
 
 beforeEach(() => {
@@ -19,7 +26,7 @@ beforeEach(() => {
 
 async function openDownloads() {
   const user = userEvent.setup();
-  render(<App api={api} />);
+  render(<App api={api} host={host} />);
   const nav = screen.getByRole("navigation", { name: "Places" });
   await user.click(await within(nav).findByRole("button", { name: "Downloads" }));
   await screen.findByRole("grid");
@@ -28,7 +35,7 @@ async function openDownloads() {
 
 describe("App", () => {
   it("shows real places on Home", async () => {
-    render(<App api={api} />);
+    render(<App api={api} host={host} />);
     expect(screen.getByRole("heading", { name: "Home" })).toBeTruthy();
     expect(await screen.findByRole("meter", { name: /System/ })).toHaveProperty(
       "ariaValueNow",
@@ -70,19 +77,56 @@ describe("App", () => {
 
   it("switches and remembers the theme", async () => {
     const user = userEvent.setup();
-    const first = render(<App api={api} />);
-    await user.click(screen.getByRole("radio", { name: "Dark" }));
+    const first = render(<App api={api} host={host} />);
+    await user.click(screen.getByRole("button", { name: "Theme" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Dark" }));
     expect(document.documentElement.dataset.theme).toBe("dark");
     first.unmount();
     document.documentElement.dataset.theme = "";
-    render(<App api={api} />);
+    render(<App api={api} host={host} />);
     expect(document.documentElement.dataset.theme).toBe("dark");
   });
 
-  it("says why search is unavailable", () => {
-    render(<App api={api} />);
-    const search = screen.getByRole("searchbox");
-    expect(search).toHaveProperty("disabled", true);
-    expect(search.getAttribute("placeholder")).toMatch(/not available yet/i);
+  it("filters with Ctrl+F and offers a way back when nothing matches", async () => {
+    const user = await openDownloads();
+    await user.keyboard("{Control>}f{/Control}");
+    await user.keyboard("work");
+    expect(await screen.findByText("1 match")).toBeTruthy();
+    await user.keyboard("zzz");
+    expect(await screen.findByText("No names match your filter")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Show all items" }));
+    expect(await screen.findByText("1,000 items")).toBeTruthy();
+  });
+
+  it("keeps each tab's folder and closes the window with the last tab", async () => {
+    const user = await openDownloads();
+    await user.keyboard("{Control>}t{/Control}");
+    expect(screen.getByRole("heading", { name: "Home" })).toBeTruthy();
+    expect(screen.getAllByRole("tab")).toHaveLength(2);
+    await user.keyboard("{Control>}w{/Control}");
+    expect(await screen.findByRole("grid")).toBeTruthy();
+    expect(host.close).not.toHaveBeenCalled();
+    await user.keyboard("{Control>}w{/Control}");
+    expect(host.close).toHaveBeenCalledOnce();
+  });
+
+  it("offers only actions that apply to the clicked item", async () => {
+    const user = await openDownloads();
+    await user.pointer({ keys: "[MouseRight]", target: await screen.findByText("Work") });
+    await user.click(await screen.findByRole("menuitem", { name: /Open in new tab/ }));
+    expect(await screen.findAllByRole("tab")).toHaveLength(2);
+    await user.pointer({ keys: "[MouseRight]", target: screen.getByText("file-2.txt") });
+    expect(await screen.findByRole("menuitem", { name: "Copy path" })).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: /Open in new tab/ })).toBeNull();
+  });
+
+  it("resizes a column from the keyboard within limits", async () => {
+    const user = await openDownloads();
+    const handle = screen.getByRole("separator", { name: "Size column width" });
+    handle.focus();
+    await user.keyboard("{ArrowRight}");
+    expect(handle.getAttribute("aria-valuenow")).toBe("98");
+    await user.keyboard("{ArrowLeft>5/}");
+    expect(handle.getAttribute("aria-valuenow")).toBe("72");
   });
 });

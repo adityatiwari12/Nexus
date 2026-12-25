@@ -7,6 +7,7 @@ import type {
   Location,
   LocationInfo,
   NexusError,
+  SortDirection,
   SortKey,
   ViewOptions,
 } from "../ipc/types";
@@ -64,6 +65,7 @@ export interface ExplorerState {
   up: () => Promise<void>;
   refresh: () => Promise<void>;
   sortBy: (sort: SortKey) => Promise<void>;
+  setSort: (sort: SortKey, direction: SortDirection) => Promise<void>;
   toggleHidden: () => Promise<void>;
   setFilter: (filter: string) => Promise<void>;
   ensureRange: (start: number, end: number) => Promise<void>;
@@ -80,7 +82,15 @@ export function entryAt(folder: ReadyFolder, index: number): Entry | undefined {
 }
 
 export function parentPath(folder: FolderState | null): string | null {
-  return folder?.status === "ready" ? (folder.info.segments.at(-2)?.path ?? null) : null;
+  if (folder?.status === "ready") return folder.info.segments.at(-2)?.path ?? null;
+  if (folder?.status !== "error") return null;
+  // The engine never resolved this location, so only plain drive paths qualify.
+  const match = /^([A-Za-z]:)\\(?:(.+)\\)?[^\\]+\\?$/.exec(folder.path);
+  return match ? `${match[1] ?? ""}\\${match[2] ?? ""}` : null;
+}
+
+export function lastName(path: string): string {
+  return path.split("\\").filter(Boolean).at(-1) ?? path;
 }
 
 /** For display and for copying; opening uses the entry's identity instead. */
@@ -273,6 +283,7 @@ export function createExplorerStore(api: NexusApi): ExplorerStore {
           view.sort === sort && view.direction === "ascending" ? "descending" : "ascending";
         return applyView({ ...view, sort, direction });
       },
+      setSort: (sort, direction) => applyView({ ...get().view, sort, direction }),
       toggleHidden: () => {
         const { view } = get();
         set({ selectedId: null });

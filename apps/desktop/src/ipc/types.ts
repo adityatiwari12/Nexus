@@ -13,3 +13,5 @@ export type { Places } from "./bindings/Places";
 export type { SortKey } from "./bindings/SortKey";
 export type { ViewOptions } from "./bindings/ViewOptions";
 export type { Volume } from "./bindings/Volume";
+export type { SortDirection } from "./bindings/SortDirection";
+export type { VolumeKind } from "./bindings/VolumeKind";

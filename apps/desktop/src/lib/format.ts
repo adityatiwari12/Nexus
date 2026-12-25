@@ -23,6 +23,8 @@ export function formatDate(ms: number | null): string {
 
 export type FileCategory =
   | "folder"
+  | "pdf"
+  | "presentation"
   | "document"
   | "spreadsheet"
   | "image"
@@ -34,15 +36,15 @@ export type FileCategory =
   | "other";
 
 const KNOWN_TYPES: Record<string, [FileCategory, string]> = {
-  pdf: ["document", "PDF document"],
+  pdf: ["pdf", "PDF document"],
   doc: ["document", "Word document"],
   docx: ["document", "Word document"],
   odt: ["document", "OpenDocument text"],
   rtf: ["document", "Rich text"],
   txt: ["document", "Text document"],
   md: ["document", "Markdown document"],
-  ppt: ["document", "PowerPoint presentation"],
-  pptx: ["document", "PowerPoint presentation"],
+  ppt: ["presentation", "PowerPoint presentation"],
+  pptx: ["presentation", "PowerPoint presentation"],
   xls: ["spreadsheet", "Excel workbook"],
   xlsx: ["spreadsheet", "Excel workbook"],
   csv: ["spreadsheet", "CSV file"],

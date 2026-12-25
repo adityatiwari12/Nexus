@@ -5,6 +5,7 @@ const COMMANDS: &[&str] = &[
     "cancel_request",
     "open_entry",
     "places",
+    "show_window_menu",
 ];
 
 fn main() {

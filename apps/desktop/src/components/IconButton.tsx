@@ -7,16 +7,17 @@ interface Props extends Omit<ComponentProps<"button">, "children"> {
   shortcut?: string;
 }
 
+/** Passes unknown props on, so it can be the trigger of a menu. */
 export function IconButton({ icon: Icon, label, shortcut, className = "", ...rest }: Props) {
   return (
     <button
       type="button"
       aria-label={label}
       title={shortcut ? `${label} (${shortcut})` : label}
-      className={`grid size-9 shrink-0 place-items-center rounded-control text-secondary transition-colors duration-100 enabled:hover:bg-accent-soft enabled:hover:text-accent enabled:active:bg-border disabled:opacity-40 aria-pressed:bg-accent-soft aria-pressed:text-accent ${className}`}
+      className={`grid size-7 shrink-0 place-items-center rounded-control text-secondary enabled:hover:bg-hover enabled:hover:text-primary enabled:active:bg-pressed disabled:opacity-35 data-[state=open]:bg-pressed data-[state=open]:text-primary ${className}`}
       {...rest}
     >
-      <Icon size={18} strokeWidth={1.75} aria-hidden />
+      <Icon size={16} strokeWidth={1.75} aria-hidden />
     </button>
   );
 }

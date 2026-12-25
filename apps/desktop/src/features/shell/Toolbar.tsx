@@ -3,18 +3,25 @@ import {
   ArrowRight,
   ArrowUp,
   ChevronRight,
-  Pencil,
+  ListFilter,
+  PanelLeft,
   RotateCw,
-  Search,
+  SlidersHorizontal,
+  X,
 } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef } from "react";
+import { DropdownMenu, dropdownParts } from "../../components/menu";
 import { IconButton } from "../../components/IconButton";
 import { useExplorer } from "../../state/context";
-import { parentPath } from "../../state/explorer";
+import { lastName, parentPath } from "../../state/explorer";
+import { usePreferences } from "../../state/preferences";
+import { ViewItems } from "../explorer/ViewItems";
+import { focusFileList, FOLDER_FILTER_ID } from "../explorer/focus";
 
 interface Props {
   editing: boolean;
   setEditing: (editing: boolean) => void;
+  canToggleSidebar: boolean;
 }
 
 function AddressInput({ path, close }: { path: string; close: () => void }) {
@@ -45,7 +52,7 @@ function AddressInput({ path, close }: { path: string; close: () => void }) {
         onKeyDown={(event) => {
           if (event.key === "Escape") close();
         }}
-        className="h-9 w-full rounded-input border border-accent bg-surface px-3 select-text"
+        className="h-7 w-full rounded-control bg-field px-2.5 select-text"
       />
     </form>
   );
@@ -64,6 +71,7 @@ function Breadcrumbs({ edit }: { edit: () => void }) {
     if (!element) return;
     const showEnd = () => {
       element.scrollLeft = element.scrollWidth;
+      element.toggleAttribute("data-clipped", element.scrollLeft > 0);
     };
     showEnd();
     const observer = new ResizeObserver(showEnd);
@@ -74,61 +82,124 @@ function Breadcrumbs({ edit }: { edit: () => void }) {
   }, [segments]);
 
   return (
-    <div className="flex h-9 min-w-0 flex-1 items-center rounded-input border border-border bg-surface pl-1">
+    <div className="flex h-7 min-w-0 flex-1 items-center">
       <nav
         ref={trail}
         aria-label="Address"
-        className="flex min-w-0 flex-1 items-center overflow-x-auto [scrollbar-width:none]"
+        onScroll={(event) => {
+          event.currentTarget.toggleAttribute("data-clipped", event.currentTarget.scrollLeft > 0);
+        }}
+        className="no-scrollbar fade-clipped flex min-w-0 shrink items-center overflow-x-auto"
       >
         {segments ? (
-          segments.map((segment, i) => (
-            <span
-              key={segment.path}
-              className="flex max-w-full shrink-0 items-center"
-            >
-              {i > 0 && (
-                <ChevronRight size={14} aria-hidden className="shrink-0 text-muted" />
-              )}
-              <button
-                type="button"
-                title={segment.path}
-                aria-current={i === segments.length - 1 ? "location" : undefined}
-                onClick={() => void navigate(segment.path)}
-                className="h-8 max-w-60 min-w-0 truncate rounded-input px-2 text-secondary hover:bg-accent-soft hover:text-accent aria-[current]:font-semibold aria-[current]:text-primary"
-              >
-                {segment.label}
-              </button>
-            </span>
-          ))
+          segments.map((segment, i) => {
+            const last = i === segments.length - 1;
+            return (
+              <Fragment key={segment.path}>
+                {i > 0 && <ChevronRight size={12} aria-hidden className="shrink-0 text-muted" />}
+                <button
+                  type="button"
+                  title={segment.path}
+                  aria-current={last ? "location" : undefined}
+                  onClick={() => void navigate(segment.path)}
+                  className={`h-7 max-w-60 shrink-0 truncate rounded-control px-1.5 hover:bg-hover ${
+                    last ? "font-semibold text-primary" : "text-secondary hover:text-primary"
+                  }`}
+                >
+                  {segment.label}
+                </button>
+              </Fragment>
+            );
+          })
         ) : (
-          <span className="truncate px-2 text-secondary">
-            {route?.kind === "folder" ? route.path : "Home"}
-          </span>
+          route?.kind === "folder" && (
+            <span className="truncate px-1.5 font-semibold">{lastName(route.path)}</span>
+          )
         )}
       </nav>
-      <IconButton
-        icon={Pencil}
-        label="Edit path"
-        shortcut="Ctrl+L"
+      {/* The empty rest of the bar edits the path, as in other browsers. */}
+      <button
+        type="button"
+        aria-label="Edit path"
+        title="Edit path (Ctrl+L)"
         onClick={edit}
-        className="h-8"
-      />
+        className="h-7 min-w-6 flex-1 cursor-text rounded-control px-1.5 text-left text-muted"
+      >
+        {route?.kind === "home" && "Go to a folder path"}
+      </button>
     </div>
   );
 }
 
-export function Toolbar({ editing, setEditing }: Props) {
+function FolderFilter() {
+  const filter = useExplorer((s) => s.view.filter);
+  const setFilter = useExplorer((s) => s.setFilter);
+  return (
+    <div className="relative w-52 shrink max-[800px]:w-36">
+      <ListFilter
+        size={14}
+        strokeWidth={1.75}
+        aria-hidden
+        className="absolute top-[7px] left-2.5 text-muted"
+      />
+      <input
+        id={FOLDER_FILTER_ID}
+        type="text"
+        role="searchbox"
+        aria-label="Filter this folder"
+        title="Show items in this folder whose name contains this text (Ctrl+F)"
+        placeholder="Filter"
+        spellCheck={false}
+        autoComplete="off"
+        maxLength={255}
+        value={filter}
+        onChange={(event) => void setFilter(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            if (filter) void setFilter("");
+            else focusFileList();
+          } else if (event.key === "ArrowDown" || event.key === "Enter") {
+            event.preventDefault();
+            focusFileList();
+          }
+        }}
+        className="h-7 w-full rounded-control bg-field pr-7 pl-8 select-text placeholder:text-muted"
+      />
+      {filter && (
+        <button
+          type="button"
+          aria-label="Clear filter"
+          onClick={() => void setFilter("")}
+          className="absolute top-1 right-1 grid size-5 place-items-center rounded-row text-secondary hover:bg-pressed"
+        >
+          <X size={12} strokeWidth={2} aria-hidden />
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function Toolbar({ editing, setEditing, canToggleSidebar }: Props) {
   const history = useExplorer((s) => s.history);
   const canGoUp = useExplorer((s) => parentPath(s.folder) !== null);
   const back = useExplorer((s) => s.back);
   const forward = useExplorer((s) => s.forward);
   const up = useExplorer((s) => s.up);
   const refresh = useExplorer((s) => s.refresh);
+  const toggleSidebar = usePreferences((s) => s.toggleSidebar);
   const route = history.entries[history.index];
   const inFolder = route?.kind === "folder";
+  const failed = useExplorer((s) => s.folder?.status === "error");
 
   return (
-    <header className="flex h-13 shrink-0 items-center gap-1 border-b border-border bg-surface-subtle px-3">
+    <div
+      role="toolbar"
+      aria-label="Navigation"
+      className="flex h-(--toolbar-height) shrink-0 items-center gap-0.5 border-b border-border px-2"
+    >
+      {canToggleSidebar && (
+        <IconButton icon={PanelLeft} label="Toggle sidebar" shortcut="Ctrl+B" onClick={toggleSidebar} />
+      )}
       <IconButton
         icon={ArrowLeft}
         label="Back"
@@ -150,14 +221,7 @@ export function Toolbar({ editing, setEditing }: Props) {
         disabled={!canGoUp}
         onClick={() => void up()}
       />
-      <IconButton
-        icon={RotateCw}
-        label="Refresh"
-        shortcut="F5"
-        disabled={!inFolder}
-        onClick={() => void refresh()}
-      />
-      <div className="mx-1 flex min-w-0 flex-1">
+      <div className="mx-1.5 flex min-w-0 flex-1">
         {editing ? (
           <AddressInput
             path={inFolder ? route.path : ""}
@@ -173,21 +237,21 @@ export function Toolbar({ editing, setEditing }: Props) {
           />
         )}
       </div>
-      <div className="relative w-56 shrink-0" title="Search needs the file index, which is not built yet">
-        <Search
-          size={16}
-          strokeWidth={1.75}
-          aria-hidden
-          className="absolute top-2.5 left-3 text-muted"
-        />
-        <input
-          type="search"
-          disabled
-          aria-label="Search files"
-          placeholder="Search not available yet"
-          className="h-9 w-full rounded-input border border-border bg-canvas pl-9 placeholder:text-muted"
-        />
-      </div>
-    </header>
+      {inFolder && (
+        <>
+          {!failed && <FolderFilter />}
+          <IconButton
+            icon={RotateCw}
+            label="Refresh"
+            shortcut="F5"
+            onClick={() => void refresh()}
+            className="ml-1"
+          />
+          <DropdownMenu trigger={<IconButton icon={SlidersHorizontal} label="View options" />}>
+            <ViewItems menu={dropdownParts} />
+          </DropdownMenu>
+        </>
+      )}
+    </div>
   );
 }

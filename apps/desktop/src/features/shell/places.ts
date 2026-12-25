@@ -1,16 +1,18 @@
 import {
+  Disc,
   Download,
   FileText,
   HardDrive,
   Image,
   type LucideIcon,
+  MemoryStick,
   Monitor,
   Music,
   Network,
   Usb,
   Video,
 } from "lucide-react";
-import type { KnownFolderKind, Volume } from "../../ipc/types";
+import type { KnownFolderKind, Volume, VolumeKind } from "../../ipc/types";
 
 export const KNOWN_FOLDERS: Record<KnownFolderKind, { label: string; icon: LucideIcon }> = {
   desktop: { label: "Desktop", icon: Monitor },
@@ -21,11 +23,14 @@ export const KNOWN_FOLDERS: Record<KnownFolderKind, { label: string; icon: Lucid
   videos: { label: "Videos", icon: Video },
 };
 
-export function volumeIcon(volume: Volume): LucideIcon {
-  if (volume.kind === "network") return Network;
-  if (volume.kind === "removable") return Usb;
-  return HardDrive;
-}
+export const VOLUME_ICONS: Record<VolumeKind, LucideIcon> = {
+  fixed: HardDrive,
+  removable: Usb,
+  network: Network,
+  optical: Disc,
+  ram: MemoryStick,
+  unknown: HardDrive,
+};
 
 export function volumeName(volume: Volume): string {
   const letter = volume.path.replace(/\\$/, "");

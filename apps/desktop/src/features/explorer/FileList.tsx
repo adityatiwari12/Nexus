@@ -1,21 +1,43 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ChevronDown, ChevronUp, Cloud, Link } from "lucide-react";
-import { type KeyboardEvent, memo, useEffect, useRef, useState } from "react";
+import { ArrowDown, ArrowUp, Cloud, CornerUpRight } from "lucide-react";
+import {
+  type CSSProperties,
+  type KeyboardEvent,
+  memo,
+  type MouseEvent,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { FileIcon } from "../../components/FileIcon";
-import type { Entry, SortKey } from "../../ipc/types";
+import { ContextMenu, contextParts as Menu } from "../../components/menu";
+import { ResizeHandle } from "../../components/ResizeHandle";
+import type { Entry } from "../../ipc/types";
 import { categoryOf, formatDate, formatSize, typeLabel } from "../../lib/format";
-import { useExplorer } from "../../state/context";
-import { entryAt, type ReadyFolder } from "../../state/explorer";
-import { ROW_HEIGHT, usePreferences } from "../../state/preferences";
+import { useExplorer, useExplorerStore, useTabs } from "../../state/context";
+import { entryAt, pathOf, type ReadyFolder, routeTo } from "../../state/explorer";
+import {
+  COLUMN,
+  COLUMN_WIDTHS,
+  type Column,
+  ROW_HEIGHT,
+  usePreferences,
+} from "../../state/preferences";
+import { FILE_LIST_ID } from "./focus";
+import { ViewItems } from "./ViewItems";
 
-const HEADER_HEIGHT = 32;
+const HEADER_HEIGHT = 30;
+/** Columns shrink before the window scrolls; spare width stays at the end. */
 const GRID =
-  "grid grid-cols-[minmax(200px,1fr)_180px_170px_100px] items-center gap-3 px-3 max-[900px]:grid-cols-[minmax(160px,1fr)_170px_90px]";
-const COLUMNS: { key: SortKey; label: string; className: string }[] = [
-  { key: "name", label: "Name", className: "" },
-  { key: "modified", label: "Date modified", className: "" },
-  { key: "type", label: "Type", className: "max-[900px]:hidden" },
-  { key: "size", label: "Size", className: "justify-end" },
+  "grid grid-cols-[minmax(min(150px,var(--column-name)),var(--column-name))_minmax(min(150px,var(--column-modified)),var(--column-modified))_minmax(72px,var(--column-type))_minmax(72px,var(--column-size))_1fr] items-center";
+const CELL = "min-w-0 truncate px-2 text-meta text-secondary";
+
+const COLUMNS: { key: Column; label: string }[] = [
+  { key: "name", label: "Name" },
+  { key: "modified", label: "Date modified" },
+  { key: "type", label: "Type" },
+  { key: "size", label: "Size" },
 ];
 
 interface RowProps {
@@ -24,29 +46,21 @@ interface RowProps {
   top: number;
   height: number;
   selected: boolean;
-  /** Holds the keyboard cursor. */
   active: boolean;
-  onSelect: (index: number, entry: Entry) => void;
-  onActivate: (entry: Entry) => void;
 }
 
-const Row = memo(function Row(props: RowProps) {
-  const { index, entry, top, height, selected, active, onSelect, onActivate } = props;
+/** Has no handlers: the list listens once for all rows. */
+const Row = memo(function Row({ index, entry, top, height, selected, active }: RowProps) {
   return (
     <div
       role="row"
       id={`row-${index}`}
+      data-index={index}
       aria-rowindex={index + 2}
       aria-selected={selected}
-      onMouseDown={() => {
-        if (entry) onSelect(index, entry);
-      }}
-      onDoubleClick={() => {
-        if (entry) onActivate(entry);
-      }}
-      className={`absolute inset-x-0 rounded-input ${GRID} ${
-        selected ? "bg-accent-soft" : "hover:bg-surface-subtle"
-      } ${active ? "outline-offset-[-2px] outline-focus group-focus-visible:outline-2" : ""}`}
+      className={`absolute inset-x-2 rounded-row ${GRID} ${
+        selected ? "bg-selected-inactive group-focus/list:bg-selected" : "hover:bg-hover"
+      } ${active ? "outline-offset-[-1px] outline-focus group-focus-visible/list:outline" : ""}`}
       style={{ height, top }}
     >
       {entry ? (
@@ -54,39 +68,36 @@ const Row = memo(function Row(props: RowProps) {
           <div
             role="gridcell"
             title={entry.name}
-            className={`flex min-w-0 items-center gap-2.5 ${entry.hidden ? "opacity-70" : ""}`}
+            className={`flex min-w-0 items-center gap-2 px-2 ${entry.hidden ? "opacity-60" : ""}`}
           >
-            <FileIcon category={categoryOf(entry)} />
-            <span dir="auto" className={`truncate ${selected ? "font-semibold" : ""}`}>
+            <FileIcon category={categoryOf(entry)} size={height > 32 ? 20 : 16} />
+            <span dir="auto" className="truncate">
               {entry.name}
             </span>
             {entry.link && (
-              <Link size={14} role="img" aria-label="Link" className="shrink-0 text-muted" />
+              <CornerUpRight size={12} role="img" aria-label="Link" className="shrink-0 text-muted" />
             )}
             {entry.cloudOnly && (
               <Cloud
-                size={14}
+                size={12}
                 role="img"
                 aria-label="Stored online only"
                 className="shrink-0 text-muted"
               />
             )}
           </div>
-          <div role="gridcell" className="truncate text-[12px] text-secondary">
+          <div role="gridcell" className={CELL}>
             {formatDate(entry.modifiedMs)}
           </div>
-          <div
-            role="gridcell"
-            className="truncate text-[12px] text-secondary max-[900px]:hidden"
-          >
+          <div role="gridcell" className={CELL}>
             {typeLabel(entry)}
           </div>
-          <div role="gridcell" className="text-right text-[12px] text-secondary tabular-nums">
+          <div role="gridcell" className={`${CELL} text-right`}>
             {entry.size === null ? "" : formatSize(entry.size)}
           </div>
         </>
       ) : (
-        <div role="gridcell" className="text-muted">
+        <div role="gridcell" className="px-2 text-muted">
           Loading…
         </div>
       )}
@@ -94,38 +105,127 @@ const Row = memo(function Row(props: RowProps) {
   );
 });
 
-function ColumnHeader({ column }: { column: (typeof COLUMNS)[number] }) {
-  const view = useExplorer((s) => s.view);
+interface HeaderProps {
+  column: (typeof COLUMNS)[number];
+  onPreview: (width: number) => void;
+}
+
+function ColumnHeader({ column: { key, label }, onPreview }: HeaderProps) {
+  const sorted = useExplorer((s) => (s.view.sort === key ? s.view.direction : null));
   const sortBy = useExplorer((s) => s.sortBy);
-  const sorted = view.sort === column.key;
-  const Arrow = view.direction === "ascending" ? ChevronUp : ChevronDown;
+  const width = usePreferences((s) => s.columns[key]);
+  const setWidth = usePreferences((s) => s.setColumnWidth);
+  const Arrow = sorted === "descending" ? ArrowDown : ArrowUp;
   return (
-    <div
-      role="columnheader"
-      aria-sort={sorted ? view.direction : "none"}
-      className={`flex min-w-0 ${column.className}`}
-    >
+    <div role="columnheader" aria-sort={sorted ?? "none"} className="relative min-w-0">
       <button
         type="button"
-        onClick={() => void sortBy(column.key)}
-        className="flex h-8 items-center gap-1 rounded-input text-[12px] font-medium text-secondary hover:text-accent"
+        onClick={() => void sortBy(key)}
+        className={`flex h-[26px] w-full min-w-0 items-center gap-1 rounded-row px-2 text-meta hover:bg-hover ${
+          sorted ? "text-primary" : "text-muted"
+        } ${key === "size" ? "justify-end" : ""}`}
       >
-        {column.label}
-        {sorted && <Arrow size={14} aria-hidden />}
+        <span className="truncate">{label}</span>
+        {sorted && <Arrow size={12} strokeWidth={2} aria-hidden className="shrink-0" />}
       </button>
+      <ResizeHandle
+        label={`${label} column width`}
+        value={width}
+        {...COLUMN}
+        onPreview={onPreview}
+        onCommit={(next) => {
+          setWidth(key, next);
+        }}
+        onReset={() => {
+          setWidth(key, COLUMN_WIDTHS[key]);
+        }}
+        className="-right-1"
+      />
     </div>
   );
 }
 
+function copy(text: string) {
+  void navigator.clipboard.writeText(text);
+}
+
+function EntryMenu({ folder, entry }: { folder: ReadyFolder; entry: Entry }) {
+  const activate = useExplorer((s) => s.activate);
+  const openInBackground = useTabs((s) => s.openInBackground);
+  return (
+    <>
+      <Menu.Item shortcut="Enter" onSelect={() => void activate(entry)}>
+        Open
+      </Menu.Item>
+      {entry.kind === "directory" && (
+        <Menu.Item
+          shortcut="Ctrl+Enter"
+          onSelect={() => {
+            openInBackground(routeTo(folder, entry));
+          }}
+        >
+          Open in new tab
+        </Menu.Item>
+      )}
+      <Menu.Separator />
+      <Menu.Item
+        onSelect={() => {
+          copy(entry.name);
+        }}
+      >
+        Copy name
+      </Menu.Item>
+      <Menu.Item
+        onSelect={() => {
+          copy(pathOf(folder, entry));
+        }}
+      >
+        Copy path
+      </Menu.Item>
+    </>
+  );
+}
+
+function FolderMenu({ folder }: { folder: ReadyFolder }) {
+  const refresh = useExplorer((s) => s.refresh);
+  return (
+    <>
+      <Menu.Item shortcut="F5" onSelect={() => void refresh()}>
+        Refresh
+      </Menu.Item>
+      <Menu.Item
+        onSelect={() => {
+          copy(folder.info.path);
+        }}
+      >
+        Copy folder path
+      </Menu.Item>
+      <Menu.Separator />
+      <ViewItems menu={Menu} />
+    </>
+  );
+}
+
 export function FileList({ folder }: { folder: ReadyFolder }) {
+  const store = useExplorerStore();
   const rowHeight = ROW_HEIGHT[usePreferences((s) => s.density)];
+  const widths = usePreferences((s) => s.columns);
   const view = useExplorer((s) => s.view);
   const selectedId = useExplorer((s) => s.selectedId);
   const select = useExplorer((s) => s.select);
   const activate = useExplorer((s) => s.activate);
   const ensureRange = useExplorer((s) => s.ensureRange);
+  const openInBackground = useTabs((s) => s.openInBackground);
   const scroller = useRef<HTMLDivElement>(null);
-  const [active, setActive] = useState(0);
+  const [menuEntry, setMenuEntry] = useState<Entry | null>(null);
+  // Returning to a tab restores its place in the list.
+  const [restored] = useState(() => {
+    const { viewport } = store.getState();
+    return viewport.listingId === folder.listingId
+      ? { scrollTop: viewport.scrollTop, active: viewport.active }
+      : { scrollTop: 0, active: 0 };
+  });
+  const [active, setActive] = useState(restored.active);
   const [activeView, setActiveView] = useState(view);
 
   // Row positions change with the view, so the keyboard cursor starts over.
@@ -142,10 +242,11 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
     overscan: 10,
     scrollPaddingStart: HEADER_HEIGHT,
     scrollMargin: HEADER_HEIGHT,
+    initialOffset: restored.scrollTop,
   });
 
-  // Opening a folder removes the focused list; keep the keyboard where it was.
   useEffect(() => {
+    // Opening a folder removes the focused list; keep the keyboard on it.
     if (document.activeElement === document.body) scroller.current?.focus();
   }, []);
 
@@ -153,9 +254,16 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
     virtualizer.measure();
   }, [virtualizer, rowHeight]);
 
-  useEffect(() => {
+  const shownView = useRef(view);
+  useLayoutEffect(() => {
+    if (shownView.current === view) return;
+    shownView.current = view;
     scroller.current?.scrollTo({ top: 0 });
   }, [view]);
+
+  useEffect(() => {
+    Object.assign(store.getState().viewport, { listingId: folder.listingId, active });
+  }, [store, folder.listingId, active]);
 
   const rows = virtualizer.getVirtualItems();
   const first = rows[0]?.index ?? 0;
@@ -165,11 +273,14 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
     void ensureRange(first, last);
   }, [ensureRange, first, last, pages]);
 
-  const [onSelect] = useState(() => (index: number, entry: Entry) => {
-    setActive(index);
-    select(entry.id);
-  });
-  const [onActivate] = useState(() => (entry: Entry) => void activate(entry));
+  /** The row under the pointer, if its entry is loaded. */
+  function hit(event: MouseEvent): { index: number; entry: Entry } | null {
+    const row = event.target instanceof Element ? event.target.closest("[data-index]") : null;
+    if (!row) return null;
+    const index = Number(row.getAttribute("data-index"));
+    const entry = entryAt(folder, index);
+    return entry ? { index, entry } : null;
+  }
 
   function moveTo(index: number) {
     const target = Math.max(0, Math.min(folder.total - 1, index));
@@ -178,8 +289,35 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
     virtualizer.scrollToIndex(target);
   }
 
+  /** The Menu key and Shift+F10 open the menu next to the selected row. */
+  function openMenuFromKeyboard() {
+    const row = selectedId === null ? null : document.getElementById(`row-${active}`);
+    const box = (row ?? scroller.current)?.getBoundingClientRect();
+    (row ?? scroller.current)?.dispatchEvent(
+      new globalThis.MouseEvent("contextmenu", {
+        bubbles: true,
+        cancelable: true,
+        clientX: (box?.left ?? 0) + 32,
+        clientY: row ? (box?.bottom ?? 0) : (box?.top ?? 0) + HEADER_HEIGHT,
+      }),
+    );
+  }
+
   function onKeyDown(event: KeyboardEvent) {
-    if (event.target !== event.currentTarget || event.altKey || event.ctrlKey) return;
+    if (event.target !== event.currentTarget || event.altKey) return;
+    if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+      event.preventDefault();
+      openMenuFromKeyboard();
+      return;
+    }
+    if (event.key === "Enter") {
+      const entry = entryAt(folder, active);
+      if (!entry || entry.id !== selectedId) return;
+      if (!event.ctrlKey) void activate(entry);
+      else if (entry.kind === "directory") openInBackground(routeTo(folder, entry));
+      return;
+    }
+    if (event.ctrlKey) return;
     const pageRows = Math.max(
       1,
       Math.floor(((scroller.current?.clientHeight ?? 0) - HEADER_HEIGHT) / rowHeight) - 1,
@@ -195,56 +333,92 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
       End: folder.total - 1,
     };
     const target = targets[event.key];
-    if (target !== undefined) {
-      event.preventDefault();
-      moveTo(target);
-    } else if (event.key === "Enter") {
-      const entry = entryAt(folder, active);
-      if (entry && entry.id === selectedId) void activate(entry);
-    }
+    if (target === undefined) return;
+    event.preventDefault();
+    moveTo(target);
   }
 
+  const columnStyle = Object.fromEntries(
+    COLUMNS.map(({ key }) => [`--column-${key}`, `${widths[key]}px`]),
+  ) as CSSProperties;
+
   return (
-    <div
-      ref={scroller}
-      role="grid"
-      aria-label={`Files in ${folder.info.name}`}
-      aria-rowcount={folder.total + 1}
-      aria-colcount={COLUMNS.length}
-      aria-activedescendant={
-        active >= first && active <= last ? `row-${active}` : undefined
+    <ContextMenu
+      trigger={
+        <div
+          ref={scroller}
+          id={FILE_LIST_ID}
+          role="grid"
+          aria-label={`Files in ${folder.info.name}`}
+          aria-rowcount={folder.total + 1}
+          aria-colcount={COLUMNS.length}
+          aria-activedescendant={active >= first && active <= last ? `row-${active}` : undefined}
+          tabIndex={0}
+          onKeyDown={onKeyDown}
+          onMouseDown={(event) => {
+            const target = hit(event);
+            if (event.button === 1 && target) event.preventDefault();
+            if (event.button !== 1 && target) {
+              setActive(target.index);
+              select(target.entry.id);
+            } else if (event.button === 0 && event.target === event.currentTarget) {
+              select(null);
+            }
+          }}
+          onDoubleClick={(event) => {
+            const target = hit(event);
+            if (target) void activate(target.entry);
+          }}
+          onAuxClick={(event) => {
+            const target = event.button === 1 ? hit(event) : null;
+            if (target?.entry.kind === "directory") {
+              openInBackground(routeTo(folder, target.entry));
+            }
+          }}
+          onContextMenu={(event) => {
+            setMenuEntry(hit(event)?.entry ?? null);
+          }}
+          onScroll={(event) => {
+            store.getState().viewport.scrollTop = event.currentTarget.scrollTop;
+          }}
+          className="group/list min-h-0 flex-1 overflow-auto pb-2 focus-visible:outline-none"
+          style={columnStyle}
+        >
+          <div
+            role="row"
+            aria-rowindex={1}
+            className={`sticky top-0 z-10 h-[30px] border-b border-border bg-surface px-2 ${GRID}`}
+          >
+            {COLUMNS.map((column) => (
+              <ColumnHeader
+                key={column.key}
+                column={column}
+                onPreview={(width) => {
+                  scroller.current?.style.setProperty(`--column-${column.key}`, `${width}px`);
+                }}
+              />
+            ))}
+          </div>
+          <div role="rowgroup" className="relative" style={{ height: virtualizer.getTotalSize() }}>
+            {rows.map((row) => {
+              const entry = entryAt(folder, row.index);
+              return (
+                <Row
+                  key={row.key}
+                  index={row.index}
+                  entry={entry}
+                  top={row.start - HEADER_HEIGHT}
+                  height={rowHeight}
+                  selected={entry !== undefined && entry.id === selectedId}
+                  active={row.index === active}
+                />
+              );
+            })}
+          </div>
+        </div>
       }
-      tabIndex={0}
-      onKeyDown={onKeyDown}
-      className="group min-h-0 flex-1 overflow-auto px-3 pb-2 focus-visible:outline-none"
     >
-      <div
-        role="row"
-        aria-rowindex={1}
-        className={`sticky top-0 z-10 h-8 border-b border-border bg-surface ${GRID}`}
-      >
-        {COLUMNS.map((column) => (
-          <ColumnHeader key={column.key} column={column} />
-        ))}
-      </div>
-      <div role="rowgroup" className="relative" style={{ height: virtualizer.getTotalSize() }}>
-        {rows.map((row) => {
-          const entry = entryAt(folder, row.index);
-          return (
-            <Row
-              key={row.key}
-              index={row.index}
-              entry={entry}
-              top={row.start - HEADER_HEIGHT}
-              height={rowHeight}
-              selected={entry !== undefined && entry.id === selectedId}
-              active={row.index === active}
-              onSelect={onSelect}
-              onActivate={onActivate}
-            />
-          );
-        })}
-      </div>
-    </div>
+      {menuEntry ? <EntryMenu folder={folder} entry={menuEntry} /> : <FolderMenu folder={folder} />}
+    </ContextMenu>
   );
 }

@@ -2,8 +2,11 @@ import { createContext, useContext } from "react";
 import { useStore } from "zustand";
 import type { NexusError, Places } from "../ipc/types";
 import type { ExplorerState, ExplorerStore } from "./explorer";
+import type { TabsState, TabsStore } from "./tabs";
 
+/** The explorer of the active tab. */
 export const ExplorerContext = createContext<ExplorerStore | null>(null);
+export const TabsContext = createContext<TabsStore | null>(null);
 
 export function useExplorerStore(): ExplorerStore {
   const store = useContext(ExplorerContext);
@@ -13,6 +16,16 @@ export function useExplorerStore(): ExplorerStore {
 
 export function useExplorer<T>(selector: (state: ExplorerState) => T): T {
   return useStore(useExplorerStore(), selector);
+}
+
+export function useTabsStore(): TabsStore {
+  const store = useContext(TabsContext);
+  if (!store) throw new Error("TabsContext is missing");
+  return store;
+}
+
+export function useTabs<T>(selector: (state: TabsState) => T): T {
+  return useStore(useTabsStore(), selector);
 }
 
 export type PlacesState =

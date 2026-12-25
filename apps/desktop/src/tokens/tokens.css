@@ -1,44 +1,103 @@
-/* Values come from design.md, section 2. */
+/*
+ * The single source for color, size, radius and elevation. See design.md.
+ *
+ * Layers, back to front: frame (title bar and sidebar), surface (content),
+ * raised (menus and fields). State colors sit on top of a layer.
+ */
 :root {
   color-scheme: light;
-  --canvas: #f5f6fa;
+
+  --frame: #ebebf0;
   --surface: #ffffff;
-  --surface-subtle: #f8f8fc;
-  --rail: #f1f0fa;
-  --text-primary: #18182b;
-  --text-secondary: #555b70;
-  --text-muted: #676c80;
-  --border: #e4e5ee;
-  --accent: #6254dc;
-  --accent-hover: #5143c8;
+  --raised: #ffffff;
+  --field: #f3f3f6;
+
+  --hover: #f3f3f6;
+  --hover-frame: #dfdfe6;
+  --pressed: #e6e6ec;
+  --selected: #e5e1fd;
+  --selected-inactive: #ebebef;
+
+  --border: #e4e4e9;
+  --border-strong: #cdcdd6;
+
+  --text-primary: #1b1b20;
+  --text-secondary: #55555f;
+  --text-muted: #666671;
+
+  --accent: #5b4dd6;
   --accent-solid: #6254dc;
+  --accent-solid-hover: #5143c8;
   --accent-solid-text: #ffffff;
-  --accent-soft: #eeebff;
   --focus: #6254dc;
-  --success: #177a57;
-  --warning: #9b5c00;
+  --warning: #935600;
   --danger: #b52f4d;
-  --shadow: rgba(24, 24, 43, 0.08);
+  --danger-solid: #c42b1c;
+
+  --elevation-menu: 0 8px 24px rgb(20 20 40 / 0.16), 0 1px 3px rgb(20 20 40 / 0.12);
+
+  /* File glyphs. The type column always repeats this in words. */
+  --file-folder: #dba23a;
+  --file-folder-back: #b98421;
+  --file-pdf: #cf4646;
+  --file-document: #4474c9;
+  --file-presentation: #cc6a34;
+  --file-spreadsheet: #2e8b58;
+  --file-image: #2a92a3;
+  --file-video: #b34f8d;
+  --file-audio: #8a5cc2;
+  --file-archive: #85744f;
+  --file-code: #52688c;
+  --file-application: #6b6b78;
+  --file-other: #9797a3;
+
+  --titlebar-height: 40px;
+  --toolbar-height: 44px;
+  --statusbar-height: 26px;
+  --menu-item-height: 28px;
 }
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --canvas: #12131a;
-  --surface: #1a1c25;
-  --surface-subtle: #20222d;
-  --rail: #181923;
-  --text-primary: #f0f1f7;
-  --text-secondary: #b2b7cb;
-  --text-muted: #949bb0;
-  --border: #343746;
-  --accent: #a69aff;
-  --accent-hover: #bcb3ff;
+
+  --frame: #141417;
+  --surface: #1e1e22;
+  --raised: #29292f;
+  --field: #28282e;
+
+  --hover: #28282d;
+  --hover-frame: #25252a;
+  --pressed: #323238;
+  --selected: #37325f;
+  --selected-inactive: #2e2e35;
+
+  --border: #2d2d33;
+  --border-strong: #43434c;
+
+  --text-primary: #ededf1;
+  --text-secondary: #b3b3bd;
+  --text-muted: #9696a2;
+
+  --accent: #aca1ff;
   --accent-solid: #6254dc;
-  --accent-solid-text: #ffffff;
-  --accent-soft: #302950;
-  --focus: #b2a8ff;
-  --success: #70d6a6;
-  --warning: #f4be71;
+  --accent-solid-hover: #7062e4;
+  --focus: #aca1ff;
+  --warning: #f0b866;
   --danger: #ff9dad;
-  --shadow: rgba(0, 0, 0, 0.2);
+
+  --elevation-menu: 0 10px 28px rgb(0 0 0 / 0.45), 0 1px 3px rgb(0 0 0 / 0.4);
+
+  --file-folder: #e3b04f;
+  --file-folder-back: #b8862c;
+  --file-pdf: #d95757;
+  --file-document: #5a88d8;
+  --file-presentation: #d67b45;
+  --file-spreadsheet: #3f9d69;
+  --file-image: #3a9fb0;
+  --file-video: #c0629b;
+  --file-audio: #9a6dd0;
+  --file-archive: #9a8860;
+  --file-code: #6d84aa;
+  --file-application: #82828f;
+  --file-other: #85858f;
 }

@@ -1,14 +1,24 @@
-import { useCallback, useEffect, useLayoutEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { Explorer } from "./features/explorer/Explorer";
+import { focusFolderFilter } from "./features/explorer/focus";
 import { Home } from "./features/home/Home";
 import { NoticeBar } from "./features/shell/NoticeBar";
 import { Sidebar } from "./features/shell/Sidebar";
 import { StatusBar } from "./features/shell/StatusBar";
+import { TitleBar } from "./features/shell/TitleBar";
 import { Toolbar } from "./features/shell/Toolbar";
 import { toNexusError, type NexusApi } from "./ipc/client";
-import { ExplorerContext, type PlacesState, useExplorer, useExplorerStore } from "./state/context";
-import { createExplorerStore } from "./state/explorer";
+import type { WindowApi } from "./ipc/window";
+import {
+  ExplorerContext,
+  type PlacesState,
+  TabsContext,
+  useExplorer,
+  useTabs,
+  useTabsStore,
+} from "./state/context";
 import { usePreferences } from "./state/preferences";
+import { createTabsStore } from "./state/tabs";
 
 function useMediaQuery(query: string): boolean {
   const [matches, setMatches] = useState(() => matchMedia(query).matches);
@@ -34,21 +44,43 @@ function useTheme() {
   }, [theme]);
 }
 
-function useShortcuts(editAddress: () => void) {
-  const store = useExplorerStore();
+function useShortcuts(host: WindowApi, editAddress: () => void, closeTab: (id: number) => void) {
+  const tabs = useTabsStore();
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      const state = store.getState();
-      const keys = `${event.ctrlKey ? "Ctrl+" : ""}${event.altKey ? "Alt+" : ""}${event.shiftKey ? "Shift+" : ""}${event.key.length === 1 ? event.key.toLowerCase() : event.key}`;
+      const { activeId, tabs: all, open, cycle, activate } = tabs.getState();
+      const explorer = all.find((tab) => tab.id === activeId)?.explorer.getState();
+      if (!explorer) return;
+      const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+      const keys = `${event.ctrlKey ? "Ctrl+" : ""}${event.altKey ? "Alt+" : ""}${event.shiftKey ? "Shift+" : ""}${key}`;
       const actions: Partial<Record<string, () => void>> = {
-        "Alt+ArrowLeft": () => void state.back(),
-        "Alt+ArrowRight": () => void state.forward(),
-        "Alt+ArrowUp": () => void state.up(),
+        "Alt+ArrowLeft": () => void explorer.back(),
+        "Alt+ArrowRight": () => void explorer.forward(),
+        "Alt+ArrowUp": () => void explorer.up(),
+        "Alt+ ": () => void host.showMenu(false),
         // Also stops WebView2 from reloading the whole interface.
-        F5: () => void state.refresh(),
-        "Ctrl+r": () => void state.refresh(),
+        F5: () => void explorer.refresh(),
+        "Ctrl+r": () => void explorer.refresh(),
         "Ctrl+l": editAddress,
+        "Ctrl+f": focusFolderFilter,
+        "Ctrl+b": usePreferences.getState().toggleSidebar,
+        "Ctrl+t": open,
+        "Ctrl+w": () => {
+          closeTab(activeId);
+        },
+        "Ctrl+Tab": () => {
+          cycle(1);
+        },
+        "Ctrl+Shift+Tab": () => {
+          cycle(-1);
+        },
       };
+      if (event.ctrlKey && !event.altKey && !event.shiftKey && /^[1-9]$/.test(key)) {
+        const tab = key === "9" ? all.at(-1) : all[Number(key) - 1];
+        actions[keys] = () => {
+          if (tab) activate(tab.id);
+        };
+      }
       const action = actions[keys];
       if (!action) return;
       event.preventDefault();
@@ -58,7 +90,7 @@ function useShortcuts(editAddress: () => void) {
     return () => {
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [store, editAddress]);
+  }, [tabs, host, editAddress, closeTab]);
 }
 
 function usePlaces(api: NexusApi): [PlacesState, () => void] {
@@ -84,34 +116,66 @@ function usePlaces(api: NexusApi): [PlacesState, () => void] {
   return [state, load];
 }
 
-function Shell({ api }: { api: NexusApi }) {
-  const [editing, setEditing] = useState(false);
+function Shell({ api, host }: { api: NexusApi; host: WindowApi }) {
+  const tabs = useTabsStore();
+  const activeId = useTabs((s) => s.activeId);
+  const [editingTab, setEditingTab] = useState<number | null>(null);
   const editAddress = useCallback(() => {
-    setEditing(true);
-  }, []);
+    setEditingTab(tabs.getState().activeId);
+  }, [tabs]);
+  const closeTab = useCallback(
+    (id: number) => {
+      if (!tabs.getState().close(id)) void host.close();
+    },
+    [tabs, host],
+  );
   const [places, retryPlaces] = usePlaces(api);
   const folder = useExplorer((s) => s.folder);
-  const narrow = useMediaQuery("(max-width: 760px)");
+  const narrow = useMediaQuery("(max-width: 720px)");
+  const collapsed = usePreferences((s) => s.sidebarCollapsed) || narrow;
+  const sidebarWidth = usePreferences((s) => s.sidebarWidth);
   useTheme();
-  useShortcuts(editAddress);
+  useShortcuts(host, editAddress, closeTab);
   return (
-    <div className="flex h-full">
-      <Sidebar places={places} narrow={narrow} />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <Toolbar editing={editing} setEditing={setEditing} />
-        {folder ? <Explorer folder={folder} /> : <Home places={places} retry={retryPlaces} />}
-        <NoticeBar />
-        <StatusBar />
+    <div className="flex h-full flex-col bg-frame">
+      <TitleBar host={host} closeTab={closeTab} inset={collapsed ? 48 : sidebarWidth} />
+      <div className="flex min-h-0 flex-1">
+        <Sidebar places={places} collapsed={collapsed} />
+        <div
+          id="tab-content"
+          role="tabpanel"
+          aria-label="Folder contents"
+          className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-tl-panel border-t border-l border-border bg-surface"
+        >
+          <Toolbar
+            key={activeId}
+            editing={editingTab === activeId}
+            setEditing={(editing) => {
+              setEditingTab(editing ? activeId : null);
+            }}
+            canToggleSidebar={!narrow}
+          />
+          {folder ? <Explorer folder={folder} /> : <Home places={places} retry={retryPlaces} />}
+          <NoticeBar />
+          {folder && <StatusBar />}
+        </div>
       </div>
     </div>
   );
 }
 
-export function App({ api }: { api: NexusApi }) {
-  const [store] = useState(() => createExplorerStore(api));
+function ActiveTab({ children }: { children: ReactNode }) {
+  const explorer = useTabs((s) => s.tabs.find((tab) => tab.id === s.activeId)?.explorer);
+  return <ExplorerContext value={explorer ?? null}>{children}</ExplorerContext>;
+}
+
+export function App({ api, host }: { api: NexusApi; host: WindowApi }) {
+  const [tabs] = useState(() => createTabsStore(api));
   return (
-    <ExplorerContext value={store}>
-      <Shell api={api} />
-    </ExplorerContext>
+    <TabsContext value={tabs}>
+      <ActiveTab>
+        <Shell api={api} host={host} />
+      </ActiveTab>
+    </TabsContext>
   );
 }

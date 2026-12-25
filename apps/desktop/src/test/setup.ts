@@ -12,6 +12,7 @@ Object.defineProperties(Element.prototype, {
   clientWidth: { configurable: true, value: 900 },
 });
 Element.prototype.scrollTo = () => undefined;
+Element.prototype.scrollIntoView = () => undefined;
 
 vi.stubGlobal(
   "ResizeObserver",

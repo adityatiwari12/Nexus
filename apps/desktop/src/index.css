@@ -3,28 +3,42 @@
 
 @theme inline {
   --color-*: initial;
-  --color-canvas: var(--canvas);
+  --color-frame: var(--frame);
   --color-surface: var(--surface);
-  --color-surface-subtle: var(--surface-subtle);
-  --color-rail: var(--rail);
+  --color-raised: var(--raised);
+  --color-field: var(--field);
+  --color-hover: var(--hover);
+  --color-hover-frame: var(--hover-frame);
+  --color-pressed: var(--pressed);
+  --color-selected: var(--selected);
+  --color-selected-inactive: var(--selected-inactive);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
   --color-primary: var(--text-primary);
   --color-secondary: var(--text-secondary);
   --color-muted: var(--text-muted);
-  --color-border: var(--border);
   --color-accent: var(--accent);
-  --color-accent-hover: var(--accent-hover);
   --color-accent-solid: var(--accent-solid);
+  --color-accent-solid-hover: var(--accent-solid-hover);
   --color-accent-solid-text: var(--accent-solid-text);
-  --color-accent-soft: var(--accent-soft);
   --color-focus: var(--focus);
-  --color-success: var(--success);
   --color-warning: var(--warning);
   --color-danger: var(--danger);
-  --font-sans: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", sans-serif;
-  --radius-input: 6px;
-  --radius-control: 8px;
-  --radius-panel: 12px;
-  --radius-card: 16px;
+  --color-danger-solid: var(--danger-solid);
+
+  /* Segoe UI Variable has separate cuts for small, text and display sizes. */
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", sans-serif;
+  --font-small: "Segoe UI Variable Small", "Segoe UI", sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI", sans-serif;
+
+  --radius-*: initial;
+  --radius-row: 4px;
+  --radius-control: 6px;
+  --radius-panel: 10px;
+  --radius-full: 999px;
+
+  --shadow-*: initial;
+  --shadow-menu: var(--elevation-menu);
 }
 
 @layer base {
@@ -36,22 +50,66 @@
   }
 
   body {
-    background: var(--canvas);
+    background: var(--frame);
     color: var(--text-primary);
     font-family: var(--font-sans);
     font-size: 13px;
     line-height: 1.4;
     user-select: none;
-    scrollbar-color: var(--text-muted) transparent;
   }
 
-  button:not(:disabled) {
+  button {
     cursor: default;
   }
 
   :focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: -2px;
+  }
+
+  ::selection {
+    background: var(--accent-solid);
+    color: var(--accent-solid-text);
+  }
+
+  ::-webkit-scrollbar {
+    width: 12px;
+    height: 12px;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    border: 3px solid transparent;
+    border-radius: 999px;
+    background: var(--border-strong);
+    background-clip: content-box;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: var(--text-muted);
+  }
+
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+}
+
+/* Metadata: smaller, with figures that line up in columns. */
+@utility text-meta {
+  font-family: var(--font-small);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+@utility no-scrollbar {
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* Shows that more of the path lies to the left. */
+@utility fade-clipped {
+  &[data-clipped] {
+    mask-image: linear-gradient(to right, transparent, black 28px);
   }
 }
 
@@ -78,9 +136,28 @@
 /* Selection uses background color, which high contrast mode removes. */
 @media (forced-colors: active) {
   [aria-selected="true"],
-  [aria-checked="true"],
-  [aria-current] {
+  [aria-current],
+  [data-highlighted] {
     outline: 2px solid Highlight;
     outline-offset: -2px;
+  }
+}
+
+@utility button-primary {
+  height: 28px;
+  flex-shrink: 0;
+  border-radius: var(--radius-control);
+  background: var(--accent-solid);
+  padding-inline: 12px;
+  color: var(--accent-solid-text);
+  font-weight: 600;
+
+  &:hover {
+    background: var(--accent-solid-hover);
+  }
+
+  /* The ring sits outside, where it contrasts with the layer behind. */
+  &:focus-visible {
+    outline-offset: 2px;
   }
 }

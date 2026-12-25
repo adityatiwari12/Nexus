@@ -16,6 +16,7 @@ fn main() {
             commands::cancel_request,
             commands::open_entry,
             commands::places,
+            commands::show_window_menu,
         ])
         .run(tauri::generate_context!())
         .expect("Nexus could not start its window");
