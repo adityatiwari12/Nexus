@@ -1,6 +1,7 @@
+import { Play } from "lucide-react";
 import { useCallback, useContext, useSyncExternalStore } from "react";
 import { FileIcon } from "../../components/FileIcon";
-import type { FileCategory } from "../../lib/format";
+import { type FileCategory, formatDuration } from "../../lib/format";
 import { ThumbnailsContext } from "../../state/context";
 
 interface Props {
@@ -20,8 +21,9 @@ export function Thumbnail({ picture, category, size, iconSize }: Props) {
     [store, picture],
   );
   const url = useSyncExternalStore(subscribe, () => store.url(picture));
+  const duration = useSyncExternalStore(subscribe, () => store.duration(picture));
   if (!url) return <FileIcon category={category} size={iconSize} />;
-  return (
+  const image = (
     <img
       src={url}
       alt=""
@@ -33,5 +35,23 @@ export function Thumbnail({ picture, category, size, iconSize }: Props) {
       className="rounded-row"
       style={{ maxWidth: size, maxHeight: size }}
     />
+  );
+  if (category !== "video") return image;
+  return (
+    <span className="relative">
+      {image}
+      <span
+        dir="ltr"
+        className="absolute right-1 bottom-1 flex items-center gap-1 rounded-row bg-badge px-1 py-0.5 text-meta leading-none text-badge-text tabular-nums"
+      >
+        <Play size={8} fill="currentColor" aria-hidden />
+        {duration ? (
+          <span>
+            <span className="sr-only">Length </span>
+            {formatDuration(duration)}
+          </span>
+        ) : null}
+      </span>
+    </span>
   );
 }

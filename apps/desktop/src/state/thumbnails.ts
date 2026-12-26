@@ -8,6 +8,8 @@ const COST = 1000;
 interface Known {
   /** Null when there is no thumbnail. */
   url: string | null;
+  /** The length of a video in milliseconds. Undefined until the engine tells. */
+  duration?: number | null;
   cost: number;
 }
 
@@ -24,20 +26,32 @@ export class ThumbnailStore {
     return this.known.get(key)?.url;
   }
 
+  duration(key: string): number | null | undefined {
+    return this.known.get(key)?.duration;
+  }
+
   /** Whether the engine need not be asked. Counts as a use. */
-  has(key: string): boolean {
+  has(key: string, video: boolean): boolean {
     const known = this.known.get(key);
-    if (!known) return false;
+    // Without a picture there is no place for the length.
+    if (!known || (video && known.url !== null && known.duration === undefined)) return false;
     this.known.delete(key);
     this.known.set(key, known);
     return true;
   }
 
   put(key: string, answer: ThumbnailAnswer) {
-    if (answer.kind === "duration") return;
+    const before = this.known.get(key);
+    if (answer.kind === "duration") {
+      if (!before) return;
+      before.duration = answer.ms;
+      this.notify(key);
+      return;
+    }
     this.forget(key);
     const image = answer.kind === "image" ? answer.image : null;
-    const known = {
+    const known: Known = {
+      duration: before?.duration,
       url: image && URL.createObjectURL(new Blob([image])),
       cost: COST + (image?.byteLength ?? 0),
     };
@@ -47,6 +61,10 @@ export class ThumbnailStore {
       if (this.cost <= this.limit || oldest === key) break;
       this.forget(oldest);
     }
+    this.notify(key);
+  }
+
+  private notify(key: string) {
     this.listeners.get(key)?.forEach((notify) => {
       notify();
     });

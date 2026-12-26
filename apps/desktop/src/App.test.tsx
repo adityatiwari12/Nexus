@@ -198,6 +198,17 @@ describe("App", () => {
     expect(picture("a.jpg")).toBe("blob:1");
     expect(picture("c.mp4")).toBeUndefined();
 
+    // A video tells its length once that is known.
+    const cell = () => screen.getByText("c.mp4").closest("[role=gridcell]");
+    act(() => {
+      api.answerThumbnail(3, { kind: "image", image: new Uint8Array(3) });
+    });
+    expect(cell()?.textContent).toBe("c.mp4");
+    act(() => {
+      api.answerThumbnail(3, { kind: "duration", ms: 75_000 });
+    });
+    expect(cell()?.textContent).toBe("Length 1:15c.mp4");
+
     // Leaving the folder ends the work for it.
     await user.click(screen.getByRole("button", { name: "Home" }));
     await waitFor(() => {

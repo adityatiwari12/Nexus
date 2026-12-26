@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatSize, typeLabel } from "./format";
+import { formatDuration, formatSize, typeLabel } from "./format";
 
 describe("formatSize", () => {
   it.each([
@@ -13,6 +13,18 @@ describe("formatSize", () => {
     [123 * 1024 ** 2, "123 MB"],
   ])("%d is shown as %s", (bytes, expected) => {
     expect(formatSize(bytes)).toBe(expected);
+  });
+});
+
+describe("formatDuration", () => {
+  it.each([
+    [200, "0:01"],
+    [5000, "0:05"],
+    [75_400, "1:15"],
+    [3_599_600, "1:00:00"],
+    [3_723_000, "1:02:03"],
+  ])("%d is shown as %s", (ms, expected) => {
+    expect(formatDuration(ms)).toBe(expected);
   });
 });
 

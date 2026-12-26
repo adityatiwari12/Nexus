@@ -17,7 +17,7 @@ describe("ThumbnailStore", () => {
     const store = new ThumbnailStore(10_000);
     store.put("a", image(3000));
     store.put("b", image(3000));
-    expect(store.has("a")).toBe(true);
+    expect(store.has("a", false)).toBe(true);
     store.put("c", image(3000));
     expect(["a", "b", "c"].map((key) => store.url(key))).toEqual(["blob:1", undefined, "blob:3"]);
     expect(revoked).toEqual(["blob:2"]);
@@ -25,9 +25,9 @@ describe("ThumbnailStore", () => {
 
   it("remembers that there is no thumbnail", () => {
     const store = new ThumbnailStore();
-    expect(store.has("a")).toBe(false);
+    expect(store.has("a", false)).toBe(false);
     store.put("a", { kind: "none" });
-    expect(store.has("a")).toBe(true);
+    expect(store.has("a", false)).toBe(true);
     expect(store.url("a")).toBeNull();
   });
 
@@ -42,6 +42,25 @@ describe("ThumbnailStore", () => {
     expect(a).toHaveBeenCalledTimes(1);
     expect(b).not.toHaveBeenCalled();
     expect(revoked).toEqual(["blob:1"]);
+  });
+});
+
+describe("the length of a video", () => {
+  it("is asked for until it is known, and stays with a newer picture", () => {
+    const store = new ThumbnailStore();
+    store.put("a", { kind: "duration", ms: 5000 });
+    expect(store.duration("a")).toBeUndefined();
+    store.put("a", image(1));
+    expect(store.has("a", true)).toBe(false);
+    const notify = vi.fn();
+    store.subscribe("a", notify);
+    store.put("a", { kind: "duration", ms: 5000 });
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(store.has("a", true)).toBe(true);
+    store.put("a", image(1));
+    expect(store.duration("a")).toBe(5000);
+    store.put("b", { kind: "none" });
+    expect(store.has("b", true)).toBe(true);
   });
 });
 

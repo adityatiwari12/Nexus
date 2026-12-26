@@ -26,6 +26,8 @@
   --color-danger: var(--danger);
   --color-danger-solid: var(--danger-solid);
   --color-scrim: var(--scrim);
+  --color-badge: var(--badge);
+  --color-badge-text: var(--badge-text);
 
   /* Segoe UI Variable has separate cuts for small, text and display sizes. */
   --font-sans: "Segoe UI Variable Text", "Segoe UI", sans-serif;

@@ -46,7 +46,8 @@ export function useThumbnails(folder: ReadyFolder, first: number, last: number, 
         for (let index = Math.max(0, from); index <= Math.min(to, folder.total - 1); index++) {
           const entry = entryAt(folder, index);
           const key = thumbnailKey(folder, entry, pixels);
-          if (entry && key !== null && !store.has(key)) keys.set(entry.id, key);
+          if (!entry || key === null) continue;
+          if (!store.has(key, categoryOf(entry) === "video")) keys.set(entry.id, key);
         }
       };
       want(first, last);

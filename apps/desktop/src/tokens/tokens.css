@@ -37,6 +37,10 @@
   /* Behind dialogs. */
   --scrim: rgb(20 20 40 / 0.28);
 
+  /* On pictures, which have any color, so the same in both themes. */
+  --badge: rgb(0 0 0 / 0.75);
+  --badge-text: #ffffff;
+
   --elevation-menu: 0 8px 24px rgb(20 20 40 / 0.16), 0 1px 3px rgb(20 20 40 / 0.12);
 
   /* File glyphs. The type column always repeats this in words. */
