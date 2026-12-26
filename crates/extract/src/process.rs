@@ -1,13 +1,11 @@
 use std::{
     io::{self, Read, Write},
     path::PathBuf,
-    process::{Child, ChildStdin, Command, Stdio},
-    sync::mpsc::{self, Receiver, RecvTimeoutError},
-    thread,
+    process::ChildStdout,
     time::Duration,
 };
 
-use nexus_platform_win::{ProcessLimits, prepare_command, restrict_this_process, take_stdout};
+use nexus_platform_win::{Helper, NoAnswer, restrict_this_process, take_stdout};
 
 use crate::{Extracted, Failure, Format, MAX_FILE, MAX_TEXT, extract};
 
@@ -28,22 +26,7 @@ pub struct Extractor {
     argument: &'static str,
     timeout: Duration,
     background: bool,
-    running: Option<Running>,
-}
-
-struct Running {
-    child: Child,
-    requests: ChildStdin,
-    answers: Receiver<io::Result<Answer>>,
-    /// Ends the process when dropped.
-    _limits: ProcessLimits,
-}
-
-impl Drop for Running {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-    }
+    running: Option<Helper<Answer>>,
 }
 
 impl Extractor {
@@ -69,17 +52,23 @@ impl Extractor {
         if bytes.len() as u64 > MAX_FILE {
             return Err(Failure::LimitReached);
         }
-        let running = match self.running.take() {
+        let mut running = match self.running.take() {
             Some(running) => running,
-            None => self.start().map_err(|_| Failure::Unavailable)?,
+            None => Helper::start(
+                &self.program,
+                self.argument,
+                self.background,
+                MEMORY,
+                receive_answer,
+            )
+            .map_err(|_| Failure::Unavailable)?,
         };
-        let mut running = running;
-        let sent = send_request(&mut running.requests, format, bytes, limit);
-        let answer = match running.answers.recv_timeout(self.timeout) {
-            Ok(Ok(answer)) if sent.is_ok() => answer,
+        let send = |pipe: &mut _| send_request(pipe, format, bytes, limit);
+        let answer = match running.ask(send, self.timeout) {
+            Ok(answer) => answer,
             // It went over its memory limit, or crashed.
-            Ok(_) | Err(RecvTimeoutError::Disconnected) => return Err(Failure::Damaged),
-            Err(RecvTimeoutError::Timeout) => return Err(Failure::LimitReached),
+            Err(NoAnswer::Ended) => return Err(Failure::Damaged),
+            Err(NoAnswer::TimedOut) => return Err(Failure::LimitReached),
         };
         self.running = Some(running);
         answer
@@ -88,46 +77,6 @@ impl Extractor {
     /// Ends the process until it is needed again.
     pub fn rest(&mut self) {
         self.running = None;
-    }
-
-    fn start(&self) -> io::Result<Running> {
-        let mut command = Command::new(&self.program);
-        command
-            .arg(self.argument)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null());
-        prepare_command(&mut command, self.background);
-        let mut child = command.spawn()?;
-        // It waits for a document, so nothing untrusted was read before this.
-        let limits = match ProcessLimits::apply(&child, MEMORY) {
-            Ok(limits) => limits,
-            Err(error) => {
-                let _ = child.kill();
-                return Err(error);
-            }
-        };
-        let (Some(requests), Some(mut output)) = (child.stdin.take(), child.stdout.take()) else {
-            return Err(io::ErrorKind::BrokenPipe.into());
-        };
-        let (sender, answers) = mpsc::channel();
-        thread::Builder::new()
-            .name("extract".into())
-            .spawn(move || {
-                loop {
-                    let answer = receive_answer(&mut output);
-                    let ended = answer.is_err();
-                    if sender.send(answer).is_err() || ended {
-                        return;
-                    }
-                }
-            })?;
-        Ok(Running {
-            child,
-            requests,
-            answers,
-            _limits: limits,
-        })
     }
 }
 
@@ -161,7 +110,7 @@ fn block(pipe: &mut impl Read, length: u32, limit: u64) -> io::Result<Vec<u8>> {
 }
 
 /// The other side parsed untrusted data, so its answer is checked as well.
-fn receive_answer(pipe: &mut impl Read) -> io::Result<Answer> {
+fn receive_answer(pipe: &mut ChildStdout) -> io::Result<Answer> {
     let mut head = [0; 2];
     pipe.read_exact(&mut head)?;
     let length = number(pipe)?;
