@@ -2,6 +2,7 @@ import { fireEvent, act, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
+import { usePreferences } from "./state/preferences";
 import { FakeApi, makeEntry, makeOperation } from "./test/fakeApi";
 
 let api: FakeApi;
@@ -163,6 +164,39 @@ describe("App", () => {
     expect(await screen.findByText("<img src=x onerror=alert(1)>.txt")).toBeTruthy();
     expect(screen.getAllByRole("row").length).toBeLessThan(60);
     expect(document.querySelector("img")).toBeNull();
+  });
+
+  it("shows a folder as icons, and remembers it for that folder only", async () => {
+    const user = await openDownloads();
+    await user.click(screen.getByRole("button", { name: "Show as: Details" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: /^Large icons/ }));
+    const grid = screen.getByRole("grid");
+    // 900 pixels hold five tiles.
+    expect(grid.getAttribute("aria-colcount")).toBe("5");
+    expect(grid.getAttribute("aria-rowcount")).toBe("200");
+    expect(screen.queryByRole("columnheader")).toBeNull();
+    expect(screen.getAllByRole("gridcell").length).toBeLessThan(60);
+
+    await user.click(await screen.findByText("file-3.txt"));
+    await user.keyboard("{ArrowDown}{Shift>}{ArrowRight}{/Shift}");
+    const selected = () =>
+      screen.getAllByRole("gridcell", { selected: true }).map(({ title }) => title.split("\n")[0]);
+    expect(selected()).toEqual(["file-8.txt", "file-9.txt"]);
+    fireEvent.mouseDown(screen.getAllByRole("row")[0] ?? grid);
+    expect(screen.queryAllByRole("gridcell", { selected: true })).toEqual([]);
+
+    await user.click(screen.getByText("file-3.txt"));
+    await user.keyboard("{F2}");
+    expect(await screen.findByRole("textbox", { name: "New name for file-3.txt" })).toBeTruthy();
+    await user.keyboard("{Escape}");
+
+    await user.dblClick(screen.getByText("Work"));
+    await screen.findByText("This folder is empty");
+    await user.keyboard("{Alt>}{ArrowLeft}{/Alt}");
+    expect((await screen.findByRole("grid")).getAttribute("aria-colcount")).toBe("5");
+    await user.keyboard("{Control>}{Shift>}[Digit1]{/Shift}{/Control}");
+    expect(await screen.findByRole("columnheader", { name: /Name/ })).toBeTruthy();
+    expect(usePreferences.getState().viewModes).toEqual([]);
   });
 
   it("navigates with the keyboard", async () => {

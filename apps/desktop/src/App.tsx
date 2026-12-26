@@ -4,6 +4,7 @@ import { DownloadsView } from "./features/downloads/DownloadsView";
 import { Explorer } from "./features/explorer/Explorer";
 import { findSpot, focusField, focusFileList } from "./features/explorer/focus";
 import { useDrops } from "./features/explorer/useDrops";
+import { showAs } from "./features/explorer/ViewModes";
 import { Home } from "./features/home/Home";
 import { ActivityDialog } from "./features/operations/ActivityDialog";
 import { OperationBar } from "./features/operations/OperationBar";
@@ -39,7 +40,7 @@ import {
 } from "./state/context";
 import { createDownloadsStore } from "./state/downloads";
 import { createOperationsStore } from "./state/operations";
-import { usePreferences } from "./state/preferences";
+import { usePreferences, VIEW_MODES } from "./state/preferences";
 import { createIndexStore } from "./state/searchIndex";
 import type { ExplorerStore } from "./state/explorer";
 import { activeTab, createTabsStore } from "./state/tabs";
@@ -125,6 +126,13 @@ function useShortcuts(
         const tab = key === "9" ? all.at(-1) : all[Number(key) - 1];
         actions[keys] = () => {
           if (tab) activate(tab.id);
+        };
+      }
+      // With Shift, `key` is the other character on the key.
+      const mode = VIEW_MODES[Number(/^Digit([1-9])$/.exec(event.code)?.[1]) - 1];
+      if (mode && event.ctrlKey && event.shiftKey && !event.altKey) {
+        actions[keys] = () => {
+          showAs(explorer, mode);
         };
       }
       const target = event.target instanceof Element ? event.target : null;

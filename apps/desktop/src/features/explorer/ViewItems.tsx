@@ -1,7 +1,8 @@
 import type { MenuParts } from "../../components/menu";
 import type { SortKey } from "../../ipc/types";
 import { useExplorer } from "../../state/context";
-import { type Density, usePreferences } from "../../state/preferences";
+import { viewKeyOf } from "../../state/explorer";
+import { type Density, usePreferences, viewModeOf } from "../../state/preferences";
 
 const SORTS: { value: SortKey; label: string }[] = [
   { value: "name", label: "Name" },
@@ -22,6 +23,10 @@ export function ViewItems({ menu: Menu }: { menu: MenuParts }) {
   const setSort = useExplorer((s) => s.setSort);
   const toggleHidden = useExplorer((s) => s.toggleHidden);
   const layout = useExplorer((s) => (s.folder?.status === "ready" ? s.folder.layout : "folder"));
+  const ready = useExplorer((s) => (s.folder?.status === "ready" ? viewKeyOf(s.folder) : null));
+  const details = usePreferences(
+    (s) => ready === null || viewModeOf(s, ready) === "details",
+  );
   const density = usePreferences((s) => s.density);
   const setDensity = usePreferences((s) => s.setDensity);
   return (
@@ -41,8 +46,17 @@ export function ViewItems({ menu: Menu }: { menu: MenuParts }) {
       >
         Reverse order
       </Menu.Checkbox>
-      <Menu.Separator />
-      <Menu.Choices title="Row height" value={density} options={DENSITIES} onChange={setDensity} />
+      {details && (
+        <>
+          <Menu.Separator />
+          <Menu.Choices
+            title="Row height"
+            value={density}
+            options={DENSITIES}
+            onChange={setDensity}
+          />
+        </>
+      )}
       {layout === "folder" && (
         <>
           <Menu.Separator />

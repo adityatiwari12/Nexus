@@ -5,6 +5,7 @@ import { pathOf, type ReadyFolder, routeTo } from "../../state/explorer";
 import { coverageOf } from "../../state/searchIndex";
 import { FolderItems, SelectionItems, useShellAction } from "./FileCommands";
 import { ViewItems } from "./ViewItems";
+import { ViewModeItems } from "./ViewModes";
 
 function copy(text: string) {
   void navigator.clipboard.writeText(text);
@@ -131,6 +132,9 @@ export function FolderMenu({ folder }: { folder: ReadyFolder }) {
           {folder.search ? "Search again" : "Refresh"}
         </Menu.Item>
         <Menu.Separator />
+        <Menu.Submenu title="Show as">
+          <ViewModeItems menu={Menu} />
+        </Menu.Submenu>
         <ViewItems menu={Menu} />
       </>
     );
@@ -151,7 +155,10 @@ export function FolderMenu({ folder }: { folder: ReadyFolder }) {
         Copy folder path
       </Menu.Item>
       <Menu.Separator />
-      <ViewItems menu={Menu} />
+      <Menu.Submenu title="Show as">
+          <ViewModeItems menu={Menu} />
+        </Menu.Submenu>
+        <ViewItems menu={Menu} />
     </>
   );
 }

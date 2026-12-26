@@ -30,6 +30,7 @@ import {
 import { lastName, parentPath } from "../../state/explorer";
 import { usePreferences } from "../../state/preferences";
 import { ViewItems } from "../explorer/ViewItems";
+import { ViewModeButton } from "../explorer/ViewModes";
 import { openSearch } from "../search/focus";
 import { SearchBar } from "../search/SearchBar";
 import { focusFileList } from "../explorer/focus";
@@ -363,6 +364,7 @@ export function Toolbar({ split, editing, setEditing, canToggleSidebar }: Props)
           </DropdownMenu>
         </>
       )}
+      {results && <ViewModeButton />}
       <IconButton
         icon={split ? X : Columns2}
         label={split ? "Close this side" : "Show two folders side by side"}

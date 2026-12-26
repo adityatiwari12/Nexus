@@ -13,6 +13,7 @@ const SHORTCUTS: [string, string][] = [
   ["Ctrl+F", "Filter this folder"],
   ["Ctrl+T, Ctrl+W", "New tab, close tab"],
   ["Ctrl+Tab", "Next tab"],
+  ["Ctrl+Shift+1 to 5", "Show as details or icons"],
   ["Ctrl+\\", "Show two folders side by side"],
   ["F6", "Go to the other side"],
   ["Ctrl+B", "Show or collapse the sidebar"],
