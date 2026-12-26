@@ -3,7 +3,8 @@ import type { ErrorCode } from "../../ipc/types";
 import { useExplorer } from "../../state/context";
 import type { FolderState } from "../../state/explorer";
 import { ContextMenu } from "../../components/menu";
-import { FileList, FolderMenu } from "./FileList";
+import { FolderMenu } from "./EntryMenu";
+import { FileList } from "./FileList";
 import { Message } from "./Message";
 import { useLiveFolder } from "./useFreshList";
 

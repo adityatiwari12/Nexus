@@ -1,9 +1,7 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ArrowDown, ArrowUp, BadgeCheck, Cloud, CornerUpRight } from "lucide-react";
 import {
   type CSSProperties,
   type KeyboardEvent,
-  memo,
   type MouseEvent,
   useEffect,
   useId,
@@ -11,78 +9,28 @@ import {
   useRef,
   useState,
 } from "react";
-import { FileIcon } from "../../components/FileIcon";
-import { ContextMenu, contextParts as Menu } from "../../components/menu";
-import { ResizeHandle } from "../../components/ResizeHandle";
+import { ContextMenu } from "../../components/menu";
 import { toNexusError } from "../../ipc/client";
-import type { Entry, FileSource, Selection, SortKey } from "../../ipc/types";
-import { categoryOf, formatDate, formatSize, typeLabel } from "../../lib/format";
+import type { Entry, Selection } from "../../ipc/types";
 import {
   useApi,
   useExplorer,
   useExplorerStore,
-  useIndex,
   useOperations,
   useTabs,
 } from "../../state/context";
-import { describeSource } from "../../state/downloads";
-import { coverageOf } from "../../state/searchIndex";
-import { SourceDialog } from "../downloads/SourceDialog";
-import { markMatches, startAtMatch } from "../search/text";
-import { useExcerpts } from "../search/useExcerpts";
 import { entryAt, type Layout, pathOf, type ReadyFolder, routeTo } from "../../state/explorer";
-import {
-  COLUMN,
-  COLUMN_WIDTHS,
-  type Column,
-  ROW_HEIGHT,
-  usePreferences,
-} from "../../state/preferences";
-import { FolderItems, SelectionItems, useShellAction } from "./FileCommands";
+import { ROW_HEIGHT, usePreferences } from "../../state/preferences";
+import { SourceDialog } from "../downloads/SourceDialog";
+import { useExcerpts } from "../search/useExcerpts";
+import { EntryMenu, FolderMenu } from "./EntryMenu";
+import { useShellAction } from "./FileCommands";
+import { COLUMNS, ColumnHeader, GRIDS, Row } from "./FileRow";
 import { QuickLook } from "./QuickLook";
-import { RenameInput } from "./RenameInput";
-import { ViewItems } from "./ViewItems";
 
 const HEADER_HEIGHT = 30;
 /** How far the pointer moves before a click becomes a drag. */
 const DRAG_DISTANCE = 5;
-const FOUND_GRID =
-  "grid grid-cols-[minmax(min(150px,var(--column-name)),var(--column-name))_minmax(min(100px,var(--column-folder)),var(--column-folder))_minmax(min(90px,var(--column-modified)),var(--column-modified))_minmax(64px,var(--column-type))_minmax(72px,var(--column-size))_1fr] items-center";
-/** Columns shrink before the window scrolls; spare width stays at the end. */
-const GRIDS: Record<Layout, string> = {
-  folder:
-    "grid grid-cols-[minmax(min(150px,var(--column-name)),var(--column-name))_minmax(min(150px,var(--column-modified)),var(--column-modified))_minmax(72px,var(--column-type))_minmax(72px,var(--column-size))_1fr] items-center",
-  search: FOUND_GRID,
-  duplicates: FOUND_GRID,
-  downloads:
-    "grid grid-cols-[minmax(min(150px,var(--column-name)),var(--column-name))_minmax(min(100px,var(--column-source)),var(--column-source))_minmax(min(90px,var(--column-modified)),var(--column-modified))_minmax(64px,var(--column-type))_minmax(72px,var(--column-size))_1fr] items-center",
-};
-const CELL = "min-w-0 truncate px-2 text-meta text-secondary";
-
-interface ColumnInfo {
-  key: Column;
-  label: string;
-}
-
-const COMMON_COLUMNS: ColumnInfo[] = [
-  { key: "name", label: "Name" },
-  { key: "modified", label: "Date modified" },
-  { key: "type", label: "Type" },
-  { key: "size", label: "Size" },
-];
-
-const FOUND_COLUMNS = COMMON_COLUMNS.toSpliced(1, 0, { key: "folder", label: "Folder" });
-
-const COLUMNS: Record<Layout, ColumnInfo[]> = {
-  folder: COMMON_COLUMNS,
-  search: FOUND_COLUMNS,
-  duplicates: FOUND_COLUMNS,
-  downloads: COMMON_COLUMNS.toSpliced(1, 0, { key: "source", label: "Source" }),
-};
-
-/** The engine sorts by what it lists for every folder. */
-const sortKeyOf = (column: Column): SortKey | null =>
-  column === "folder" || column === "source" ? null : column;
 
 const LABELS: Partial<Record<Layout, string>> = {
   search: "Search results",
@@ -90,338 +38,10 @@ const LABELS: Partial<Record<Layout, string>> = {
   duplicates: "Files with copies",
 };
 
-interface RowProps {
-  id: string;
-  index: number;
-  entry: Entry | undefined;
-  top: number;
-  height: number;
-  selected: boolean;
-  active: boolean;
-  cut: boolean;
-  renaming: boolean;
-  layout: Layout;
-  /** Text to point out in the name, or null outside of a search. */
-  terms: readonly string[] | null;
-  /** The passage that matches, when the name does not. */
-  excerpt: string | undefined;
-  /** The folder that takes files dropped on the row. */
-  drop: string | undefined;
-  /** A line above the row keeps copies of different files apart. */
-  divided: boolean;
-}
-
-function Marked({ name, terms }: { name: string; terms: readonly string[] }) {
-  return markMatches(name, terms).map(({ text, match }, index) =>
-    match ? (
-      // The parts of one name never change places.
-      <mark key={index} className="bg-transparent font-semibold text-inherit">
-        {text}
-      </mark>
-    ) : (
-      text
-    ),
-  );
-}
-
-/** The last folder says the most, so the path before it gives way first. */
-function FolderCell({ path }: { path: string }) {
-  const cut = path.lastIndexOf("\\", path.length - 2) + 1;
-  return (
-    <div role="gridcell" title={path} className="flex min-w-0 px-2 text-meta text-secondary">
-      <span className="min-w-0 truncate whitespace-pre text-muted">{path.slice(0, cut)}</span>
-      <span className="max-w-[80%] shrink-0 truncate">{path.slice(cut)}</span>
-    </div>
-  );
-}
-
-function SourceCell({ source }: { source: FileSource | null }) {
-  const { text, reason } = describeSource(source);
-  return (
-    <div role="gridcell" title={reason} className={`${CELL} flex items-center gap-1.5`}>
-      <span className={`truncate ${source ? "" : "text-muted"}`}>{text}</span>
-      {source?.confidence === "confirmed" && (
-        <BadgeCheck
-          size={13}
-          role="img"
-          aria-label="Reported by your browser"
-          className="shrink-0 text-accent"
-        />
-      )}
-    </div>
-  );
-}
-
-/** Has no handlers: the list listens once for all rows. */
-const Row = memo(function Row(props: RowProps) {
-  const { id, index, entry, top, height, selected, active, cut, renaming, layout, terms, excerpt } =
-    props;
-  return (
-    <div
-      role="row"
-      id={id}
-      data-index={index}
-      data-drop={props.drop}
-      aria-rowindex={index + 2}
-      aria-selected={selected}
-      className={`absolute inset-x-2 rounded-row ${GRIDS[layout]} ${
-        selected ? "bg-selected-inactive group-focus/list:bg-selected" : "hover:bg-hover"
-      } ${props.divided ? "border-t border-border-strong" : ""} ${active ? "outline-offset-[-1px] outline-focus group-focus-visible/list:outline" : ""}`}
-      style={{ height, top }}
-    >
-      {entry ? (
-        <>
-          <div
-            role="gridcell"
-            title={entry.name}
-            className={`flex min-w-0 items-center gap-2 px-2 ${entry.hidden || cut ? "opacity-60" : ""}`}
-          >
-            <FileIcon category={categoryOf(entry)} size={height > 32 ? 20 : 16} />
-            {renaming ? (
-              <RenameInput entry={entry} />
-            ) : (
-              <span dir="auto" className={excerpt ? "max-w-[60%] shrink-0 truncate" : "truncate"}>
-                {terms ? <Marked name={entry.name} terms={terms} /> : entry.name}
-              </span>
-            )}
-            {terms && excerpt && !renaming && (
-              <span dir="auto" title={excerpt} className="truncate text-meta text-muted">
-                <Marked name={startAtMatch(excerpt, terms)} terms={terms} />
-              </span>
-            )}
-            {entry.link && (
-              <CornerUpRight size={12} role="img" aria-label="Link" className="shrink-0 text-muted" />
-            )}
-            {entry.cloudOnly && (
-              <Cloud
-                size={12}
-                role="img"
-                aria-label="Stored online only"
-                className="shrink-0 text-muted"
-              />
-            )}
-          </div>
-          {(layout === "search" || layout === "duplicates") && (
-            <FolderCell path={entry.folder ?? ""} />
-          )}
-          {layout === "downloads" && <SourceCell source={entry.source} />}
-          <div role="gridcell" className={CELL}>
-            {formatDate(entry.modifiedMs)}
-          </div>
-          <div role="gridcell" className={CELL}>
-            {typeLabel(entry)}
-          </div>
-          <div role="gridcell" className={`${CELL} text-right`}>
-            {entry.size === null ? "" : formatSize(entry.size)}
-          </div>
-        </>
-      ) : (
-        <div role="gridcell" className="px-2 text-muted">
-          Loading…
-        </div>
-      )}
-    </div>
-  );
-});
-
-interface HeaderProps {
-  column: ColumnInfo;
-  onPreview: (width: number) => void;
-}
-
-function ColumnHeader({ column: { key, label }, onPreview }: HeaderProps) {
-  const sort = sortKeyOf(key);
-  const sorted = useExplorer((s) => (s.view.sort === key ? s.view.direction : null));
-  const sortBy = useExplorer((s) => s.sortBy);
-  const width = usePreferences((s) => s.columns[key]);
-  const setWidth = usePreferences((s) => s.setColumnWidth);
-  const Arrow = sorted === "descending" ? ArrowDown : ArrowUp;
-  return (
-    <div role="columnheader" aria-sort={sorted ?? "none"} className="relative min-w-0">
-      <button
-        type="button"
-        disabled={sort === null}
-        onClick={() => {
-          if (sort) void sortBy(sort);
-        }}
-        className={`flex h-[26px] w-full min-w-0 items-center gap-1 rounded-row px-2 text-meta enabled:hover:bg-hover ${
-          sorted ? "text-primary" : "text-muted"
-        } ${key === "size" ? "justify-end" : ""}`}
-      >
-        <span className="truncate">{label}</span>
-        {sorted && <Arrow size={12} strokeWidth={2} aria-hidden className="shrink-0" />}
-      </button>
-      <ResizeHandle
-        label={`${label} column width`}
-        value={width}
-        {...COLUMN}
-        onPreview={onPreview}
-        onCommit={(next) => {
-          setWidth(key, next);
-        }}
-        onReset={() => {
-          setWidth(key, COLUMN_WIDTHS[key]);
-        }}
-        className="-right-1"
-      />
-    </div>
-  );
-}
-
 /** Whether a row is the first copy of a file. */
 function startsGroup(folder: ReadyFolder, index: number): boolean {
   const group = entryAt(folder, index)?.group ?? null;
   return index > 0 && group !== null && entryAt(folder, index - 1)?.group !== group;
-}
-
-function copy(text: string) {
-  void navigator.clipboard.writeText(text);
-}
-
-interface EntryMenuProps {
-  folder: ReadyFolder;
-  entry: Entry;
-  onPreview: () => void;
-  onSetSource: () => void;
-}
-
-function EntryMenu({ folder, entry, onPreview, onSetSource }: EntryMenuProps) {
-  const several = useExplorer((s) => s.selection.size > 1);
-  const activate = useExplorer((s) => s.activate);
-  const openInBackground = useTabs((s) => s.openInBackground);
-  const reveal = useExplorer((s) => s.reveal);
-  const shell = useShellAction();
-  // These act on the clicked item, so they would mislead for a selection.
-  const setSource = folder.layout === "downloads" && (
-    <>
-      <Menu.Item onSelect={onSetSource}>Set source…</Menu.Item>
-      <Menu.Separator />
-    </>
-  );
-  if (several) {
-    return (
-      <>
-        {setSource}
-        <SelectionItems menu={Menu} />
-      </>
-    );
-  }
-  return (
-    <>
-      <Menu.Item shortcut="Enter" onSelect={() => void activate(entry)}>
-        Open
-      </Menu.Item>
-      {entry.kind !== "directory" && (
-        <Menu.Item
-          onSelect={() => {
-            shell("openWith");
-          }}
-        >
-          Open with…
-        </Menu.Item>
-      )}
-      {entry.kind !== "directory" && (
-        <Menu.Item shortcut="Space" onSelect={onPreview}>
-          Quick look
-        </Menu.Item>
-      )}
-      {entry.kind === "directory" && (
-        <Menu.Item
-          shortcut="Ctrl+Enter"
-          onSelect={() => {
-            openInBackground(routeTo(folder, entry));
-          }}
-        >
-          Open in new tab
-        </Menu.Item>
-      )}
-      {folder.layout !== "folder" && (
-        <Menu.Item onSelect={() => void reveal(entry.folder ?? "", entry.name)}>
-          Show in folder
-        </Menu.Item>
-      )}
-      {entry.kind === "directory" && !entry.link && <SearchItems path={pathOf(folder, entry)} />}
-      <Menu.Separator />
-      {setSource}
-      <SelectionItems menu={Menu} />
-      <Menu.Separator />
-      <Menu.Item
-        onSelect={() => {
-          copy(entry.name);
-        }}
-      >
-        Copy name
-      </Menu.Item>
-      <Menu.Item
-        onSelect={() => {
-          copy(pathOf(folder, entry));
-        }}
-      >
-        Copy path
-      </Menu.Item>
-    </>
-  );
-}
-
-/** What a folder can do in search. */
-function SearchItems({ path }: { path: string }) {
-  const search = useExplorer((s) => s.search);
-  const notify = useExplorer((s) => s.notify);
-  const coverage = useIndex((s) => coverageOf(s.status, path));
-  const change = useIndex((s) => s.change);
-  const run = (kind: "include" | "exclude") => () => {
-    void change({ kind, location: { kind: "path", path } }).then((error) => {
-      if (error) notify({ message: error.message });
-    });
-  };
-  return (
-    <>
-      <Menu.Separator />
-      {(coverage === "inside" || coverage === "location") && (
-        <Menu.Item onSelect={() => void search("", path)}>Search in this folder</Menu.Item>
-      )}
-      {coverage === "inside" && (
-        <Menu.Item onSelect={run("exclude")}>Leave out of search</Menu.Item>
-      )}
-      {(coverage === "none" || coverage === "excluded") && (
-        <Menu.Item onSelect={run("include")}>Make searchable</Menu.Item>
-      )}
-    </>
-  );
-}
-
-export function FolderMenu({ folder }: { folder: ReadyFolder }) {
-  const refresh = useExplorer((s) => s.refresh);
-  if (folder.layout !== "folder") {
-    return (
-      <>
-        <Menu.Item shortcut="F5" onSelect={() => void refresh()}>
-          {folder.search ? "Search again" : "Refresh"}
-        </Menu.Item>
-        <Menu.Separator />
-        <ViewItems menu={Menu} />
-      </>
-    );
-  }
-  return (
-    <>
-      <FolderItems menu={Menu} />
-      <SearchItems path={folder.info.path} />
-      <Menu.Separator />
-      <Menu.Item shortcut="F5" onSelect={() => void refresh()}>
-        Refresh
-      </Menu.Item>
-      <Menu.Item
-        onSelect={() => {
-          copy(folder.info.path);
-        }}
-      >
-        Copy folder path
-      </Menu.Item>
-      <Menu.Separator />
-      <ViewItems menu={Menu} />
-    </>
-  );
 }
 
 export function FileList({ folder }: { folder: ReadyFolder }) {
