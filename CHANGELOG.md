@@ -8,6 +8,10 @@
 - Pictures of images and videos in the icon views, and the length of videos
 - Processor and memory use on Home, of the computer and of Nexus
 
+### Fixed
+
+- Searches without a name, such as `last 7 days`, listed files like `.cargo-ok` before all others. The newest files come first now
+
 ## 0.1.0 - 2026-12-26
 
 The first release.

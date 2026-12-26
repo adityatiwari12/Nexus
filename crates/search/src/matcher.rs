@@ -88,6 +88,10 @@ impl Matcher {
         {
             return None;
         }
+        if self.terms.is_empty() {
+            // Every name begins with no words, which says nothing about it.
+            return Some(0);
+        }
         if let Some(rest) = name.strip_prefix(&self.phrase) {
             let whole = rest.is_empty() || (rest.starts_with('.') && !rest[1..].contains('.'));
             return Some(if whole { 0 } else { 1 });
@@ -176,6 +180,14 @@ mod tests {
         assert_eq!(find.rank("annual_report.pdf"), Some(2));
         assert_eq!(find.rank("nonreported.pdf"), Some(3));
         assert_eq!(find.rank("repot.pdf"), None);
+    }
+
+    #[test]
+    fn without_words_no_name_is_better_than_another() {
+        let find = matcher(&[], &["draft"]);
+        assert_eq!(find.rank(".cargo-ok"), find.rank("report.pdf"));
+        assert_eq!(find.rank("notes"), find.rank("report.final.pdf"));
+        assert_eq!(find.rank("draft.pdf"), None);
     }
 
     #[test]
