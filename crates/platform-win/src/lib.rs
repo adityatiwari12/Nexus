@@ -14,6 +14,7 @@ mod process;
 mod recycle;
 mod shell;
 mod thread;
+mod thumbnail;
 mod volumes;
 mod watcher;
 mod window_menu;
@@ -29,6 +30,7 @@ pub use process::{ProcessLimits, prepare_command, restrict_this_process, take_st
 pub use recycle::{forget_recycled, recycle};
 pub use shell::{open_with_default_app, reveal_in_explorer, show_open_with, show_properties};
 pub use thread::lower_thread_priority;
-pub use volumes::{can_watch, volumes};
+pub use thumbnail::{Apartment, cached_thumbnail, make_thumbnail, media_duration_ms};
+pub use volumes::{can_watch, is_network, volumes};
 pub use watcher::{WatchEvent, Watcher};
 pub use window_menu::show_window_menu;

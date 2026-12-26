@@ -34,18 +34,28 @@ pub fn volumes() -> Vec<Volume> {
         .collect()
 }
 
-/// Changes are reported by the drive itself only for fixed local drives.
-/// Watching a removable one would keep it from being ejected.
-pub fn can_watch(path: &Path) -> bool {
+/// Nothing for paths that are not on a drive with a letter.
+fn drive_type(path: &Path) -> Option<u32> {
     let Some(Component::Prefix(prefix)) = path.components().next() else {
-        return false;
+        return None;
     };
     let Prefix::Disk(letter) = prefix.kind() else {
-        return false;
+        return None;
     };
     let root = HSTRING::from(format!("{}:\\", char::from(letter)));
     // SAFETY: `root` is a valid NUL-terminated string that outlives the call.
-    matches!(unsafe { GetDriveTypeW(&root) }, DRIVE_FIXED | DRIVE_RAMDISK)
+    Some(unsafe { GetDriveTypeW(&root) })
+}
+
+/// Changes are reported by the drive itself only for fixed local drives.
+/// Watching a removable one would keep it from being ejected.
+pub fn can_watch(path: &Path) -> bool {
+    matches!(drive_type(path), Some(DRIVE_FIXED | DRIVE_RAMDISK))
+}
+
+/// Whether reading a file means asking another computer.
+pub fn is_network(path: &Path) -> bool {
+    !matches!(drive_type(path), Some(kind) if kind != DRIVE_REMOTE)
 }
 
 fn describe(root: &str) -> Option<Volume> {
@@ -123,5 +133,13 @@ mod tests {
         assert!(!system.file_system.is_empty());
         let (total, free) = (system.total_bytes.unwrap(), system.free_bytes.unwrap());
         assert!(total > 0 && free <= total);
+    }
+
+    #[test]
+    fn shares_are_on_the_network_and_the_system_drive_is_not() {
+        let system = std::env::var("SystemDrive").unwrap();
+        assert!(!is_network(Path::new(&format!("{system}\\a"))));
+        assert!(is_network(Path::new(r"\\server\share\a")));
+        assert!(can_watch(Path::new(&format!("{system}\\a"))));
     }
 }
