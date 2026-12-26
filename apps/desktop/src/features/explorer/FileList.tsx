@@ -19,16 +19,26 @@ import {
   useOperations,
   useTabs,
 } from "../../state/context";
-import { entryAt, type Layout, pathOf, type ReadyFolder, routeTo } from "../../state/explorer";
-import { ROW_HEIGHT, usePreferences } from "../../state/preferences";
+import {
+  entryAt,
+  type Layout,
+  pathOf,
+  type ReadyFolder,
+  routeTo,
+  viewKeyOf,
+} from "../../state/explorer";
+import { ROW_HEIGHT, usePreferences, type ViewMode, viewModeOf } from "../../state/preferences";
 import { SourceDialog } from "../downloads/SourceDialog";
 import { useExcerpts } from "../search/useExcerpts";
 import { EntryMenu, FolderMenu } from "./EntryMenu";
 import { useShellAction } from "./FileCommands";
 import { COLUMNS, ColumnHeader, GRIDS, Row } from "./FileRow";
+import { FileTile } from "./FileTile";
 import { QuickLook } from "./QuickLook";
+import { arrowTarget, TILE_INSET, TILES, tilesPerLine } from "./tiles";
 
 const HEADER_HEIGHT = 30;
+const NO_ENTRIES: readonly undefined[] = [];
 /** How far the pointer moves before a click becomes a drag. */
 const DRAG_DISTANCE = 5;
 
@@ -45,9 +55,22 @@ function startsGroup(folder: ReadyFolder, index: number): boolean {
 }
 
 export function FileList({ folder }: { folder: ReadyFolder }) {
+  const mode = usePreferences((s) => viewModeOf(s, viewKeyOf(folder)));
+  // Nothing in one view is of use in another, except the place in the list.
+  return <Files key={mode} folder={folder} mode={mode} />;
+}
+
+function Files({ folder, mode }: { folder: ReadyFolder; mode: ViewMode }) {
   const api = useApi();
   const store = useExplorerStore();
-  const rowHeight = ROW_HEIGHT[usePreferences((s) => s.density)];
+  const tile = mode === "details" ? null : TILES[mode];
+  const density = usePreferences((s) => s.density);
+  const lineHeight = tile?.height ?? ROW_HEIGHT[density];
+  const headerHeight = tile ? 0 : HEADER_HEIGHT;
+  const [width, setWidth] = useState<number | null>(null);
+  /** Items next to each other. */
+  const perLine = tile && width !== null ? tilesPerLine(width, tile) : 1;
+  const lineOf = (index: number) => Math.floor(index / perLine);
   const widths = usePreferences((s) => s.columns);
   const view = useExplorer((s) => s.view);
   const selection = useExplorer((s) => s.selection);
@@ -69,9 +92,15 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
   // Returning to a tab restores its place in the list.
   const [restored] = useState(() => {
     const { viewport } = store.getState();
-    return viewport.listingId === folder.listingId
-      ? { scrollTop: viewport.scrollTop, active: viewport.active, reveal: viewport.reveal }
-      : { scrollTop: 0, active: 0, reveal: false };
+    const { listingId, scrollTop, active, reveal, visible } = viewport;
+    if (listingId !== folder.listingId) {
+      return { scrollTop: 0, active: 0, reveal: false, item: null };
+    }
+    if (viewport.mode === null || viewport.mode === mode) {
+      return { scrollTop, active, reveal, item: null };
+    }
+    const inView = active >= visible[0] && active <= visible[1];
+    return { scrollTop: 0, active, reveal: reveal || inView, item: visible[0] };
   });
   const [active, setActive] = useState(restored.active);
   /** Where a range selected with Shift begins. */
@@ -88,12 +117,13 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
 
   // eslint-disable-next-line react-hooks/incompatible-library -- compiler is not used
   const virtualizer = useVirtualizer({
-    count: folder.total,
+    count: Math.ceil(folder.total / perLine),
     getScrollElement: () => scroller.current,
-    estimateSize: () => rowHeight,
-    overscan: 10,
-    scrollPaddingStart: HEADER_HEIGHT,
-    scrollMargin: HEADER_HEIGHT,
+    estimateSize: () => lineHeight,
+    overscan: tile ? 2 : 10,
+    paddingStart: tile ? TILE_INSET : 0,
+    scrollPaddingStart: headerHeight,
+    scrollMargin: headerHeight,
     initialOffset: restored.scrollTop,
   });
 
@@ -103,7 +133,6 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
     if (document.activeElement === document.body && list?.closest("[data-pane=active]")) {
       list.focus();
     }
-    if (restored.reveal) virtualizer.scrollToIndex(restored.active);
     store.getState().viewport.reveal = false;
     // Only when the list appears.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -111,7 +140,38 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
 
   useEffect(() => {
     virtualizer.measure();
-  }, [virtualizer, rowHeight]);
+  }, [virtualizer, lineHeight]);
+
+  const inTiles = tile !== null;
+  useLayoutEffect(() => {
+    const element = scroller.current;
+    if (!element || !inTiles) return;
+    const measure = () => {
+      setWidth(element.clientWidth);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+    };
+  }, [inTiles]);
+
+  /** How many tiles were in a line, or 0 before the first layout. */
+  const laidOut = useRef(0);
+  const measured = !inTiles || width !== null;
+  useLayoutEffect(() => {
+    const element = scroller.current;
+    if (!element || !measured || laidOut.current === perLine) return;
+    const first = laidOut.current === 0;
+    laidOut.current = perLine;
+    // The same items stay in view when a line holds more or fewer.
+    const item = first ? restored.item : store.getState().viewport.visible[0];
+    if (item !== null) element.scrollTop = Math.floor(item / perLine) * lineHeight;
+    if (first && restored.reveal) {
+      virtualizer.scrollToIndex(Math.floor(restored.active / perLine));
+    }
+  }, [store, virtualizer, restored, measured, perLine, lineHeight]);
 
   const shownView = useRef(view);
   useLayoutEffect(() => {
@@ -122,21 +182,33 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
   }, [view]);
 
   useEffect(() => {
-    Object.assign(store.getState().viewport, { listingId: folder.listingId, active });
-  }, [store, folder.listingId, active]);
+    Object.assign(store.getState().viewport, { listingId: folder.listingId, active, mode });
+  }, [store, folder.listingId, active, mode]);
 
-  const rows = virtualizer.getVirtualItems();
-  const first = rows[0]?.index ?? 0;
-  const last = rows.at(-1)?.index ?? 0;
+  const lines = virtualizer.getVirtualItems();
+  const itemsIn = (line: number) =>
+    Array.from(
+      { length: Math.min(perLine, folder.total - line * perLine) },
+      (_, column) => line * perLine + column,
+    );
+  const lastItem = Math.max(0, folder.total - 1);
+  const first = Math.min(lastItem, (lines[0]?.index ?? 0) * perLine);
+  const last = Math.min(lastItem, ((lines.at(-1)?.index ?? 0) + 1) * perLine - 1);
+  const firstInView = Math.min(lastItem, (virtualizer.range?.startIndex ?? 0) * perLine);
+  const lastInView = Math.min(lastItem, ((virtualizer.range?.endIndex ?? 0) + 1) * perLine - 1);
   const { pages } = folder;
   const excerpts = useExcerpts(
     folder,
-    rows.map((row) => entryAt(folder, row.index)),
+    // Tiles have no room for a passage.
+    tile ? NO_ENTRIES : lines.map((line) => entryAt(folder, line.index)),
   );
   useEffect(() => {
-    store.getState().viewport.firstRow = first;
+    Object.assign(store.getState().viewport, {
+      firstRow: first,
+      visible: [firstInView, lastInView],
+    });
     void ensureRange(first, last);
-  }, [store, ensureRange, first, last, pages]);
+  }, [store, ensureRange, first, last, firstInView, lastInView, pages]);
 
   /** The row under the pointer, if its entry is loaded. */
   function hit(event: MouseEvent): { index: number; entry: Entry } | null {
@@ -150,7 +222,7 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
   function moveTo(index: number, { extend = false, only = false } = {}) {
     const target = Math.max(0, Math.min(folder.total - 1, index));
     setActive(target);
-    virtualizer.scrollToIndex(target);
+    virtualizer.scrollToIndex(lineOf(target));
     if (extend) {
       void selectRange(anchor.current, target);
     } else if (!only) {
@@ -204,7 +276,7 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
         bubbles: true,
         cancelable: true,
         clientX: (box?.left ?? 0) + 32,
-        clientY: row ? (box?.bottom ?? 0) : (box?.top ?? 0) + HEADER_HEIGHT,
+        clientY: row ? (box?.bottom ?? 0) : (box?.top ?? 0) + headerHeight,
       }),
     );
   }
@@ -250,21 +322,22 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
       }
       return;
     }
-    const pageRows = Math.max(
+    const pageLines = Math.max(
       1,
-      Math.floor(((scroller.current?.clientHeight ?? 0) - HEADER_HEIGHT) / rowHeight) - 1,
+      Math.floor(((scroller.current?.clientHeight ?? 0) - headerHeight) / lineHeight) - 1,
     );
     // The first arrow press selects the current row instead of skipping it.
     const step = selection.size === 0 && !event.ctrlKey ? 0 : 1;
     const targets: Partial<Record<string, number>> = {
       ArrowDown: active + step,
       ArrowUp: active - step,
-      PageDown: active + pageRows,
-      PageUp: active - pageRows,
+      PageDown: active + pageLines * perLine,
+      PageUp: active - pageLines * perLine,
       Home: 0,
       End: folder.total - 1,
     };
-    const target = targets[event.key];
+    const arrow = tile && arrowTarget(event.key, active, folder.total, perLine);
+    const target = typeof arrow === "number" ? (step ? arrow : active) : targets[event.key];
     if (target === undefined) return;
     event.preventDefault();
     // With Ctrl only the cursor moves; Ctrl+Space then adds single items.
@@ -287,6 +360,27 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
     columns.map(({ key }) => [`--column-${key}`, `${widths[key]}px`]),
   ) as CSSProperties;
 
+  /** What rows and tiles have in common. */
+  const itemProps = (index: number) => {
+    const entry = entryAt(folder, index);
+    return {
+      id: rowId(index),
+      index,
+      entry,
+      selected: entry !== undefined && selection.has(entry.id),
+      active: index === active,
+      cut: entry !== undefined && (cut?.has(entry.id) ?? false),
+      terms,
+      divided: startsGroup(folder, index),
+      drop: entry?.kind === "directory" ? pathOf(folder, entry) : undefined,
+      renaming: entry !== undefined && entry.id === renamingId,
+    };
+  };
+  const excerptOf = (index: number) => {
+    const entry = entryAt(folder, index);
+    return entry && excerpts.get(entry.id);
+  };
+
   const list = (
     <ContextMenu
       trigger={
@@ -295,8 +389,8 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
           data-spot="files"
           role="grid"
           aria-label={LABELS[layout] ?? `Files in ${folder.info.name}`}
-          aria-rowcount={folder.total + 1}
-          aria-colcount={columns.length}
+          aria-rowcount={tile ? Math.ceil(folder.total / perLine) : folder.total + 1}
+          aria-colcount={tile ? perLine : columns.length}
           aria-multiselectable
           aria-activedescendant={active >= first && active <= last ? rowId(active) : undefined}
           tabIndex={0}
@@ -312,7 +406,11 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
                 event.preventDefault();
                 event.currentTarget.focus();
               }
-            } else if (event.target === event.currentTarget) {
+            } else if (
+              event.target === event.currentTarget ||
+              // The space between tiles.
+              (tile && event.target instanceof Element && !event.target.closest("[data-index]"))
+            ) {
               select([]);
             }
           }}
@@ -341,44 +439,52 @@ export function FileList({ folder }: { folder: ReadyFolder }) {
           className="group/list min-h-0 flex-1 overflow-auto pb-2 focus-visible:outline-none"
           style={columnStyle}
         >
-          <div
-            role="row"
-            aria-rowindex={1}
-            className={`sticky top-0 z-10 h-[30px] border-b border-border bg-surface px-2 ${GRIDS[layout]}`}
-          >
-            {columns.map((column) => (
-              <ColumnHeader
-                key={column.key}
-                column={column}
-                onPreview={(width) => {
-                  scroller.current?.style.setProperty(`--column-${column.key}`, `${width}px`);
-                }}
-              />
-            ))}
-          </div>
-          <div role="rowgroup" className="relative" style={{ height: virtualizer.getTotalSize() }}>
-            {rows.map((row) => {
-              const entry = entryAt(folder, row.index);
-              return (
-                <Row
-                  key={row.key}
-                  id={rowId(row.index)}
-                  index={row.index}
-                  entry={entry}
-                  top={row.start - HEADER_HEIGHT}
-                  height={rowHeight}
-                  selected={entry !== undefined && selection.has(entry.id)}
-                  active={row.index === active}
-                  cut={entry !== undefined && (cut?.has(entry.id) ?? false)}
-                  layout={layout}
-                  terms={terms}
-                  excerpt={entry && excerpts.get(entry.id)}
-                  divided={startsGroup(folder, row.index)}
-                  drop={entry?.kind === "directory" ? pathOf(folder, entry) : undefined}
-                  renaming={entry !== undefined && entry.id === renamingId}
+          {!tile && (
+            <div
+              role="row"
+              aria-rowindex={1}
+              className={`sticky top-0 z-10 h-[30px] border-b border-border bg-surface px-2 ${GRIDS[layout]}`}
+            >
+              {columns.map((column) => (
+                <ColumnHeader
+                  key={column.key}
+                  column={column}
+                  onPreview={(size) => {
+                    scroller.current?.style.setProperty(`--column-${column.key}`, `${size}px`);
+                  }}
                 />
-              );
-            })}
+              ))}
+            </div>
+          )}
+          <div role="rowgroup" className="relative" style={{ height: virtualizer.getTotalSize() }}>
+            {lines.map((line) =>
+              mode === "details" ? (
+                <Row
+                  key={line.key}
+                  {...itemProps(line.index)}
+                  top={line.start - HEADER_HEIGHT}
+                  height={lineHeight}
+                  layout={layout}
+                  excerpt={excerptOf(line.index)}
+                />
+              ) : (
+                <div
+                  key={line.key}
+                  role="row"
+                  aria-rowindex={line.index + 1}
+                  className="absolute inset-x-2 grid"
+                  style={{
+                    top: line.start,
+                    height: lineHeight,
+                    gridTemplateColumns: `repeat(${perLine}, minmax(0, 1fr))`,
+                  }}
+                >
+                  {itemsIn(line.index).map((index, column) => (
+                    <FileTile key={index} {...itemProps(index)} column={column} mode={mode} />
+                  ))}
+                </div>
+              ),
+            )}
           </div>
         </div>
       }

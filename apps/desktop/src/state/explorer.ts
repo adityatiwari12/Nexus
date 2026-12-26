@@ -13,6 +13,7 @@ import type {
   SortKey,
   ViewOptions,
 } from "../ipc/types";
+import type { ViewKey, ViewMode } from "./preferences";
 
 export const PAGE_SIZE = 200;
 /** Pages kept per folder; the ones furthest from view are released first. */
@@ -75,6 +76,9 @@ export interface Viewport {
   active: number;
   /** First row in view, so that a reload can fetch it in advance. */
   firstRow: number;
+  /** The items in view and how they were shown. Another view starts there. */
+  mode: ViewMode | null;
+  visible: [first: number, last: number];
   /** The active row should be scrolled into view when the list appears. */
   reveal: boolean;
 }
@@ -147,6 +151,11 @@ export function lastName(path: string): string {
 /** For display and for copying; opening uses the entry's identity instead. */
 export function pathOf(folder: ReadyFolder, entry: Entry): string {
   return `${(entry.folder ?? folder.info.path).replace(/\\$/, "")}\\${entry.name}`;
+}
+
+/** Under which name the view of a list is remembered. */
+export function viewKeyOf({ layout, info }: ReadyFolder): ViewKey {
+  return layout === "folder" ? info.path.toLowerCase() : layout;
 }
 
 export function routeTo(folder: ReadyFolder, entry: Entry): Route {
@@ -534,7 +543,7 @@ export function createExplorerStore(api: NexusApi): ExplorerStore {
       selection: new Set<number>(),
       renamingId: null,
       notice: null,
-      viewport: { listingId: null, scrollTop: 0, active: 0, firstRow: 0, reveal: false },
+      viewport: { listingId: null, scrollTop: 0, active: 0, firstRow: 0, reveal: false, mode: null, visible: [0, 0] },
 
       visit,
       goHome: () => {

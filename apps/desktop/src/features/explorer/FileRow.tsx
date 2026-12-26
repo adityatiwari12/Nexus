@@ -70,7 +70,7 @@ interface RowProps {
   divided: boolean;
 }
 
-function Marked({ name, terms }: { name: string; terms: readonly string[] }) {
+export function Marked({ name, terms }: { name: string; terms: readonly string[] }) {
   return markMatches(name, terms).map(({ text, match }, index) =>
     match ? (
       // The parts of one name never change places.

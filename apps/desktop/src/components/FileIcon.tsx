@@ -12,7 +12,7 @@ const DETAILS: Record<PageCategory, ReactNode> = {
   image: <path d="m4.75 12 2.25-3 1.5 1.75L9.75 9.5l1.5 2.5Z" fill="#fff" />,
   video: <path d="M6.75 7.25v4.5L10.5 9.5Z" fill="#fff" />,
   audio: <path d="M6 11.25v-4l4-.75v4M6 11.25a.75.75 0 1 1-.5-.7M10 10.5a.75.75 0 1 1-.5-.7" />,
-  archive: <path d="M8 6v1M8 8v1M8 10v2" strokeWidth="1.75" />,
+  archive: <path d="M8 5.5V7M8 8v1.5M8 10.5V12" strokeWidth="2" strokeLinecap="butt" />,
   code: <path d="M6.5 7.5 5 9.25 6.5 11M9.5 7.5 11 9.25 9.5 11" />,
   application: <path d="M5 7.5h6v4.25H5ZM5 9h6" />,
   other: null,
