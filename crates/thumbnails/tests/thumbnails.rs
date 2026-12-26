@@ -151,3 +151,23 @@ fn a_new_request_replaces_what_was_not_started() {
     assert_eq!(new.recv_timeout(Duration::ZERO).ok(), None);
     assert_eq!(late.iter().count(), 0);
 }
+
+#[test]
+fn cannot_change_files_once_it_reads_images() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let path = folder.path().join("a.bmp");
+    fs::write(&path, bmp(200, [1, 2, 3])).expect("writable");
+    let written = std::env::temp_dir().join("nexus-make-thumbnails.txt");
+    let _ = fs::remove_file(&written);
+    let store = tempfile::tempdir().expect("a folder");
+    let thumbnails = thumbnails(store.path(), "--write", LONG);
+
+    let answers = ask(&thumbnails, 1, vec![file(&path)]);
+    let answer = answers.recv_timeout(LONG).expect("an answer");
+    assert!(matches!(answer, (0, Answer::Image(_))));
+    let last = fs::read_to_string(&written).expect("it could write before");
+    // The process stays for 200 ms, and tries again every millisecond.
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(fs::read_to_string(&written).expect("still there"), last);
+    fs::remove_file(written).expect("this test made it");
+}
