@@ -1,0 +1,21 @@
+[package]
+name = "nexus-thumbnails"
+description = "Finds, makes and keeps thumbnails of images and videos"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+blake3.workspace = true
+nexus-platform-win.workspace = true
+nexus-search.workspace = true
+rusqlite.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true
