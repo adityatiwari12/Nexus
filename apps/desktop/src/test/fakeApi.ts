@@ -42,6 +42,7 @@ import type {
   Selection,
   ShellRequest,
   StorageReport,
+  SystemUsage,
   ThumbnailsRequest,
   TransferRequest,
   WatchRequest,
@@ -439,6 +440,15 @@ export class FakeApi implements NexusApi {
       ],
     });
   }
+
+  usage: SystemUsage = {
+    processor: 12.4,
+    memoryUsed: 6 * 1024 ** 3,
+    memoryTotal: 16 * 1024 ** 3,
+    nexusProcessor: 0.42,
+    nexusMemory: 130 * 1024 ** 2,
+  };
+  systemUsage = () => Promise.resolve(this.usage);
 
   /** The listing each pane shows, and how to report a change in it. */
   watched = new Map<number, { listingId: number | null; notify: () => void }>();

@@ -8,6 +8,7 @@ import type { IndexState, IndexStore } from "./searchIndex";
 import type { OperationsState, OperationsStore } from "./operations";
 import type { TabsState, TabsStore } from "./tabs";
 import { ThumbnailStore } from "./thumbnails";
+import type { UsageStore } from "./usage";
 
 /** For answers that only one part of the interface needs. */
 export const ApiContext = createContext<NexusApi | null>(null);
@@ -24,6 +25,7 @@ export const ExplorerContext = createContext<ExplorerStore | null>(null);
 export const PaneContext = createContext(0);
 /** Shared by all tabs. */
 export const ThumbnailsContext = createContext(new ThumbnailStore());
+export const UsageContext = createContext<UsageStore | null>(null);
 export const TabsContext = createContext<TabsStore | null>(null);
 
 export function useExplorerStore(): ExplorerStore {

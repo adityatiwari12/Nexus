@@ -11,6 +11,7 @@ const host = {
   toggleMaximize: () => Promise.resolve(),
   close: vi.fn(() => Promise.resolve()),
   isMaximized: () => Promise.resolve(false),
+  watchMinimized: () => Promise.resolve(),
   showMenu: () => Promise.resolve(),
 };
 const downloads = "C:\\Users\\t\\Downloads";
@@ -119,6 +120,18 @@ describe("App", () => {
     under = screen.getByRole("button", { name: "Home" });
     api.emitDrag({ kind: "dropped", x: 5, y: 5, drag: 8 });
     expect(api.changes).toHaveLength(1);
+  });
+
+  it("shows on Home how busy the computer is, and Nexus in it", async () => {
+    render(<App api={api} host={host} />);
+    const system = await screen.findByRole("region", { name: "System" });
+    const processor = within(system).getByRole("group", { name: "Processor" });
+    await waitFor(() => {
+      expect(processor.textContent).toBe("ProcessorNexus: 0.4%12%");
+    });
+    expect(within(system).getByRole("group", { name: "Memory" }).textContent).toBe(
+      "MemoryNexus: 130 MB38%6 GB of 16 GB",
+    );
   });
 
   it("shows what changed last on Home, and opens it", async () => {

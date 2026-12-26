@@ -42,6 +42,7 @@ import type {
   Selection,
   ShellRequest,
   StorageReport,
+  SystemUsage,
   ThumbnailsRequest,
   TransferRequest,
   WatchRequest,
@@ -119,6 +120,8 @@ export interface NexusApi {
   wholeGroups(selection: Selection): Promise<number>;
   /** Facts about Nexus itself, for a report about a problem. */
   diagnostics(): Promise<Diagnostics>;
+  /** How busy the computer is since the call before. */
+  systemUsage(): Promise<SystemUsage>;
   /** Opens a window of Windows about the selection. */
   shellAction(request: ShellRequest): Promise<void>;
 }
@@ -180,6 +183,7 @@ export const tauriApi: NexusApi = {
   extraCopies: (request) => invoke("extra_copies", { request }),
   wholeGroups: (selection) => invoke("whole_groups", { selection }),
   diagnostics: () => invoke("diagnostics"),
+  systemUsage: () => invoke("system_usage"),
   shellAction: (request) => invoke("shell_action", { request }),
 };
 

@@ -5,6 +5,7 @@ import { useExplorer, type PlacesState } from "../../state/context";
 import { Recent } from "./Recent";
 import { Section } from "./Section";
 import { Sources } from "./Sources";
+import { System } from "./System";
 import { KNOWN_FOLDERS, VOLUME_ICONS, volumeName } from "../shell/places";
 
 function VolumeRow({ volume }: { volume: Volume }) {
@@ -114,6 +115,7 @@ export function Home({ places, retry }: { places: PlacesState; retry: () => void
             </Section>
           </>
         )}
+        {places.status !== "loading" && <System />}
       </div>
     </main>
   );

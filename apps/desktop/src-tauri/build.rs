@@ -49,6 +49,7 @@ const COMMANDS: &[&str] = &[
     "extra_copies",
     "whole_groups",
     "diagnostics",
+    "system_usage",
     "shell_action",
 ];
 

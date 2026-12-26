@@ -1,7 +1,12 @@
 //! Every request the UI can make. Disk access runs on the blocking pool, so
 //! neither the window nor other requests wait for it.
 
-use std::{io, path::PathBuf, sync::Arc, time::Duration};
+use std::{
+    io,
+    path::PathBuf,
+    sync::{Arc, Mutex, PoisonError},
+    time::Duration,
+};
 
 use nexus_content::Content;
 use nexus_downloads::Downloads;
@@ -9,7 +14,7 @@ use nexus_duplicates::{Duplicates, LEAST_BYTES};
 use nexus_filesystem::{Browser, LocalFile};
 use nexus_index::{Change, Index, Known};
 use nexus_operations::{Operations, TransferMode};
-use nexus_platform_win::FileClipboard;
+use nexus_platform_win::{FileClipboard, UsageMeter};
 use nexus_shared_types::{
     AssignRequest, ClipboardRequest, ClipboardState, ContentChange, ContentStatus, CopiesRequest,
     DeleteRequest, Diagnostics, DirectoryPage, DownloadRule, DownloadsChange, DownloadsRequest,
@@ -18,7 +23,7 @@ use nexus_shared_types::{
     ListRequest, LocateRequest, Location, NexusError, OpenRequest, Operation, OperationEvent,
     PageRequest, PasteRequest, Places, Preview, PreviewRequest, RenameRequest, ResolveRequest,
     RulePreview, SearchPage, SearchRequest, Selection, ShellAction, ShellRequest, StorageReport,
-    ThumbnailsRequest, TransferRequest, WatchRequest,
+    SystemUsage, ThumbnailsRequest, TransferRequest, WatchRequest,
 };
 use nexus_thumbnails::{Answer, File as Pictured, Thumbnails, Want};
 use tauri::{
@@ -559,6 +564,31 @@ pub async fn thumbnails(
             }),
         });
         Ok(())
+    })
+    .await
+}
+
+/// Remembers the last reading. Nothing is measured unless it is asked for.
+#[derive(Clone, Default)]
+pub struct Usage(Arc<Mutex<UsageMeter>>);
+
+/// How busy the computer is since the call before.
+#[tauri::command]
+pub async fn system_usage(meter: State<'_, Usage>) -> Result<SystemUsage, NexusError> {
+    let meter = meter.inner().clone();
+    blocking(move || {
+        // A panic while measuring leaves at most an old reading.
+        let mut meter = meter.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let usage = meter
+            .read()
+            .map_err(|_| NexusError::new(ErrorCode::IoError, "Windows did not answer."))?;
+        Ok(SystemUsage {
+            processor: usage.processor,
+            memory_used: usage.memory_used,
+            memory_total: usage.memory_total,
+            nexus_processor: usage.own_processor,
+            nexus_memory: usage.own_memory,
+        })
     })
     .await
 }

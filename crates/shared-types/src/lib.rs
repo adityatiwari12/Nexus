@@ -12,6 +12,7 @@ mod operation;
 mod places;
 mod search;
 mod storage;
+mod usage;
 
 pub use content::{
     ContentChange, ContentState, ContentStatus, ExcerptsRequest, Preview, PreviewRequest,
@@ -42,3 +43,4 @@ pub use storage::{
     CopiesRequest, DuplicatesChange, DuplicatesRequest, DuplicatesStatus, StorageItem,
     StorageReport,
 };
+pub use usage::SystemUsage;

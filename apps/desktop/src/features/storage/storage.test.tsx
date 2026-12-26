@@ -10,6 +10,7 @@ const host = {
   toggleMaximize: () => Promise.resolve(),
   close: () => Promise.resolve(),
   isMaximized: () => Promise.resolve(false),
+  watchMinimized: () => Promise.resolve(),
   showMenu: () => Promise.resolve(),
 };
 

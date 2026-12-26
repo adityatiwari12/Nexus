@@ -13,7 +13,7 @@ use std::{
     time::Duration,
 };
 
-use commands::Files;
+use commands::{Files, Usage};
 use drops::Drops;
 use live::LiveFolders;
 use nexus_content::Content;
@@ -114,6 +114,7 @@ fn main() {
             let program = std::env::current_exe()?;
             let thumbnails = Thumbnails::new(thumbnail_options(&folder, program.clone()));
             app.manage(Arc::new(thumbnails));
+            app.manage(Usage::default());
             app.manage(Arc::new(Previews::new(program.clone(), EXTRACT_TEXT)));
             let content = Content::open(&folder, Arc::clone(&index), program, EXTRACT_TEXT)?;
             app.manage(Arc::new(content));
@@ -180,6 +181,7 @@ fn main() {
             commands::extra_copies,
             commands::whole_groups,
             commands::diagnostics,
+            commands::system_usage,
             commands::shell_action,
         ])
         .run(context)

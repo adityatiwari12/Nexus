@@ -55,11 +55,14 @@
     "allow-extra-copies",
     "allow-whole-groups",
     "allow-diagnostics",
+    "allow-system-usage",
     "allow-shell-action",
+    "core:event:allow-listen",
     "core:window:allow-start-dragging",
     "core:window:allow-internal-toggle-maximize",
     "core:window:allow-toggle-maximize",
     "core:window:allow-is-maximized",
+    "core:window:allow-is-minimized",
     "core:window:allow-minimize",
     "core:window:allow-close"
   ]

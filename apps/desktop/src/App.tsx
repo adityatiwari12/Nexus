@@ -29,6 +29,7 @@ import {
   OperationsContext,
   PaneContext,
   ThumbnailsContext,
+  UsageContext,
   type PlacesState,
   TabsContext,
   useDownloads,
@@ -46,6 +47,7 @@ import { createIndexStore } from "./state/searchIndex";
 import type { ExplorerStore } from "./state/explorer";
 import { activeTab, createTabsStore } from "./state/tabs";
 import { ThumbnailStore } from "./state/thumbnails";
+import { UsageStore } from "./state/usage";
 
 function useMediaQuery(query: string): boolean {
   const [matches, setMatches] = useState(() => matchMedia(query).matches);
@@ -408,20 +410,23 @@ export function App({ api, host }: { api: NexusApi; host: WindowApi }) {
   const [index] = useState(() => createIndexStore(api));
   const [downloads] = useState(() => createDownloadsStore(api));
   const [thumbnails] = useState(() => new ThumbnailStore());
+  const [usage] = useState(() => new UsageStore(api, host));
   return (
     <ApiContext value={api}>
       <ThumbnailsContext value={thumbnails}>
-        <TabsContext value={tabs}>
-          <OperationsContext value={operations}>
-            <IndexContext value={index}>
-              <DownloadsContext value={downloads}>
-                <ActiveTab>
-                  <Shell api={api} host={host} />
-                </ActiveTab>
-              </DownloadsContext>
-            </IndexContext>
-          </OperationsContext>
-        </TabsContext>
+        <UsageContext value={usage}>
+          <TabsContext value={tabs}>
+            <OperationsContext value={operations}>
+              <IndexContext value={index}>
+                <DownloadsContext value={downloads}>
+                  <ActiveTab>
+                    <Shell api={api} host={host} />
+                  </ActiveTab>
+                </DownloadsContext>
+              </IndexContext>
+            </OperationsContext>
+          </TabsContext>
+        </UsageContext>
       </ThumbnailsContext>
     </ApiContext>
   );
