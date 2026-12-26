@@ -1,6 +1,6 @@
 # Known issues and limits
 
-For version 0.1.0. Nexus is young: keep backups of files that matter.
+For version 0.1.0 and the changes since. Nexus is young: keep backups of files that matter.
 
 ## Installing
 
@@ -16,6 +16,19 @@ For version 0.1.0. Nexus is young: keep backups of files that matter.
 - Network drives, FAT and exFAT have not been tested with real devices.
 - Commands that other programs add to the context menu are only in Explorer.
 - Dropping files with a real mouse, and the Properties, Open with and Show in Explorer windows, have not been checked by hand yet.
+
+## Icon views
+
+- Which images and videos have a picture depends on what Windows can read. Formats such as HEIC may need an extension from the Microsoft Store.
+- Files on network drives show a picture only if there is one already. Files stored online only never do.
+- The kept pictures are not encrypted, and can stay after their files were deleted, until Nexus needs the space.
+- Pictures are made in a process with few rights, but that process could still read files and use the network if a harmful file took it over.
+- If making a picture fails, the icon stays until the file changes or Nexus restarts.
+- Dragging tiles with a real mouse has not been checked by hand yet.
+
+## System on Home
+
+- Task Manager can show other values for the processor, because it takes the clock speed into account.
 
 ## Search
 

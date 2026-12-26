@@ -102,7 +102,8 @@ Separate browsing from indexing: a new folder can enumerate directly immediately
         content-index/            extractors, Tantivy
         provenance/               source evidence and correlation
         organizer/                rule evaluation and actions
-        preview/                  safe previews + thumbnails
+        preview/                  safe previews
+        thumbnails/               restricted process, queue and store (ADR 11)
         shared-types/             contracts, error codes
       packages/ui/
       tests/fixtures/
@@ -219,7 +220,7 @@ Opt-in at onboarding; metadata indexing remains fast regardless. Start with TXT,
 - Background low-priority pool, pause under battery/interactive pressure, prioritize user-requested folders. Do not automatically read offline placeholders or encrypted/inaccessible files.
 - Tantivy index: document object key/revision, tokenized text, optional title, indexed metadata as needed. Add/update/delete idempotently, commit in batches, track generation, reconcile against SQLite on startup. Do not claim a cross-store atomic transaction: use durable SQLite pending tasks/outbox and revision checks for consistency. Reject stale hits. Query parser uses safe structured APIs rather than trusting raw query syntax.
 - Content results join back to current authorized metadata; if file removed, moved outside scope or unreadable, suppress or revalidate. Snippets limited and escaped.
-- Preview engine requests bounded content through safe backend paths. Cache by object/revision/size with quotas, evict LRU; no needless network access. Native shell thumbnail handlers require timeout/isolation and trust review; fall back to icons. PDF preview only trusted local renderer in safe mode; unsupported formats open through Windows.
+- Preview engine requests bounded content through safe backend paths. Cache by object/revision/size with quotas, evict LRU; no needless network access. Native shell thumbnail handlers require timeout/isolation and trust review; fall back to icons. See docs/adr/0011-thumbnails.md. PDF preview only trusted local renderer in safe mode; unsupported formats open through Windows.
 
 ## 10. Download intelligence and organization
 

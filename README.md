@@ -6,12 +6,13 @@ A local-first file explorer for Windows, built with Rust, Tauri 2 and React.
 
 ## What works
 
-- Home with your Windows folders and drives, including drive capacity
+- Home with your Windows folders and drives, including drive capacity, and how busy the processor and memory are, with the part of Nexus
 - Tabs, each with its own history, and two folders side by side in one tab
 - Folder browsing with back, forward, up, breadcrumbs and an editable path
 - Search across the folders you choose, by name, type, size, date and place. `PDFs from last week` or `videos larger than 1 GB` become filters you can change or remove. There is no AI model: the same words always mean the same filters
 - If you turn it on, search in the text of PDF, Word, Excel, PowerPoint and plain text files. The matching passage is shown next to the name
 - If you turn it on, see which app or site your downloads came from, and let rules suggest folders for them or move them. Guesses are marked as such, files are never replaced, and every move can be undone
+- Five views, from a table to extra large icons, remembered for each folder. Images and videos show a picture, and videos their length
 - Quick Look: press Space to see text, documents and images without opening them
 - Collections: searches you keep in the sidebar, with results that update while files change
 - What takes up space in your searchable places, and files that exist more than once. Nexus compares their content and removes nothing by itself
@@ -26,7 +27,7 @@ A local-first file explorer for Windows, built with Rust, Tauri 2 and React.
 
 Nexus makes no network requests of its own and collects no telemetry.
 
-Nothing is searchable until you choose folders. Nexus then keeps the names, dates and sizes of the files in them in `%LOCALAPPDATA%\io.github.adityatiwari12.nexus`, with your choices and the history of file changes. It reads what is in documents only after you turn on **Also search the text of documents**, keeps their text in the `content` folder there, and deletes that folder when you turn it off. The same goes for **Sources**, which keeps the names of downloads and sites in the `downloads` folder. The data is not encrypted. It is protected by your Windows user account.
+Nothing is searchable until you choose folders. Nexus then keeps the names, dates and sizes of the files in them in `%LOCALAPPDATA%\io.github.adityatiwari12.nexus`, with your choices and the history of file changes. When you look at images and videos as icons, it keeps small pictures of them in `thumbnails.db` there. It reads what is in documents only after you turn on **Also search the text of documents**, keeps their text in the `content` folder there, and deletes that folder when you turn it off. The same goes for **Sources**, which keeps the names of downloads and sites in the `downloads` folder. The data is not encrypted. It is protected by your Windows user account.
 
 ## Install
 
@@ -103,6 +104,7 @@ cargo test --workspace
 | Ctrl+1 to Ctrl+8, Ctrl+9 | Go to that tab, last tab |
 | Ctrl+\ | Show two folders side by side, or one |
 | F6 | Go to the other side |
+| Ctrl+Shift+1 to Ctrl+Shift+5 | Show as details, or as small to extra large icons |
 | Ctrl+B | Show or collapse the sidebar |
 | F5, Ctrl+R | Refresh |
 | Arrows, Page Up, Page Down, Home, End | Move in the file list |
@@ -138,6 +140,7 @@ cargo test --workspace
 | `crates/downloads` | Where downloads came from, and rules for them |
 | `crates/duplicates` | Finds files with the same content |
 | `crates/operations` | File operations, their journal and undo |
+| `crates/thumbnails` | Makes pictures of images and videos in a restricted process |
 | `crates/platform-win` | Windows API adapter, the only crate with `unsafe` code |
 | `docs` | Architecture decisions, measurements, release plan and known issues |
 | `tools/notices` | Writes the licenses of the packages in Nexus |

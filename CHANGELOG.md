@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Five views for files: details, and small, medium, large and extra large icons. Nexus remembers the view of each folder
+- Pictures of images and videos in the icon views, and the length of videos
+- Processor and memory use on Home, of the computer and of Nexus
+
 ## 0.1.0 - 2026-12-26
 
 The first release.

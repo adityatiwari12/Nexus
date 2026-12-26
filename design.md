@@ -120,13 +120,16 @@ An original modular workspace with a restrained, airy feel.
 - Sources: ChatGPT, WhatsApp, browser, Other, Unknown, only where applicable. Clicking opens a filtered collection.
 - Downloads activity: completed actions, pending review and Undo if available.
 - Optional storage capacity bars from real mounted volumes; never block Home on scans.
+- System: two rows at the end, processor and memory. The value of the computer comes first, with a graph of the last minute on a fixed scale from 0 to 100%; the part of Nexus is secondary. “Measuring…” until there is a real value. Nothing is measured while Home is not visible. Not a monitoring page.
 - No ornamental illustrations, fictitious metrics, large greeting or marketing panel.
 
 ### Directory browsing
 
 - Display actual folder contents. Back/forward history per tab, Up, breadcrumb, path editing (Ctrl+L), known-path completion.
 - Table: file glyph, Name, Date modified, Type, Size. Optional Source, Created, Downloaded, Path. Adjustable widths and sorting, folder-first preference. Use truncation plus tooltip/full name in inspector.
-- Detailed, compact and thumbnail/grid views. Virtualize all large collections and lazily request thumbnails outside UI thread.
+- Five views, remembered for each folder: Details, and small, medium, large and extra large icons with images of 16, 64, 112 and 208px. One toolbar button shows and changes the view; Ctrl+Shift+1 to 5 do the same. Icon views have no column header, so sorting is in the View menu.
+- Images and videos show a picture from medium icons up, whole and in its own proportions, on a tile of fixed size so that nothing shifts. The file glyph stays until there is one. Videos have a small play mark with their length.
+- Virtualize all large collections and lazily request thumbnails outside UI thread.
 - Ctrl/Shift multi-select, range selection, Ctrl+A. Selection keyed by entry identity, not row index.
 - Double-click or Enter opens file through system default app; folders navigate. Space = Quick Look.
 - Right click: Open, Open with, Reveal location, Cut/Copy/Paste, Rename, Delete, Properties; native shell extensions through a tested Windows integration, not unsafe bespoke loading.
