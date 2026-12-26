@@ -5,6 +5,11 @@ export type ThemePreference = "system" | "light" | "dark";
 export type Density = "compact" | "standard" | "comfortable";
 export type Column = "name" | "folder" | "source" | "modified" | "type" | "size";
 
+export const VIEW_MODES = ["details", "small", "medium", "large", "extraLarge"] as const;
+export type ViewMode = (typeof VIEW_MODES)[number];
+/** Lists whose items come from many folders are remembered by their kind. */
+export type ViewKey = string;
+
 /** A search that is kept in the sidebar. Its files stay where they are. */
 export interface Collection extends SavedSearch {
   /** Empty: the search is its own name. */
@@ -17,6 +22,10 @@ export interface SavedSearch {
 }
 
 const MAX_SAVED_SEARCHES = 50;
+/** Folders whose view is remembered. The ones set longest ago are forgotten first. */
+export const MAX_VIEW_MODES = 500;
+/** Longer than any path Windows accepts. */
+const MAX_VIEW_KEY = 32_767;
 export const MAX_SAVED_LENGTH = 512;
 export const MAX_COLLECTION_NAME = 60;
 
@@ -47,6 +56,8 @@ interface Saved {
   sidebarWidth: number;
   columns: Record<Column, number>;
   searches: Collection[];
+  /** Views other than details, newest last. */
+  viewModes: [ViewKey, ViewMode][];
 }
 
 interface Preferences extends Saved {
@@ -55,6 +66,7 @@ interface Preferences extends Saved {
   toggleSidebar: () => void;
   setSidebarWidth: (width: number) => void;
   setColumnWidth: (column: Column, width: number) => void;
+  setViewMode: (key: ViewKey, mode: ViewMode) => void;
   /** Saves a search, or forgets it if it is saved. */
   toggleSearch: (search: SavedSearch) => void;
   /** Without `next`, forgets the collection. */
@@ -69,6 +81,7 @@ const DEFAULTS: Saved = {
   sidebarWidth: SIDEBAR.initial,
   columns: COLUMN_WIDTHS,
   searches: [...FIRST_COLLECTIONS],
+  viewModes: [],
 };
 
 function within(value: unknown, { min, max }: { min: number; max: number }, fallback: number) {
@@ -93,6 +106,23 @@ function readSearches(value: unknown): Collection[] {
       },
     ];
   });
+}
+
+export function viewModeOf({ viewModes }: Pick<Saved, "viewModes">, key: ViewKey): ViewMode {
+  return viewModes.find(([saved]) => saved === key)?.[1] ?? "details";
+}
+
+function readViewModes(value: unknown): Saved["viewModes"] {
+  if (!Array.isArray(value)) return [];
+  const known = new Map<ViewKey, ViewMode>();
+  for (const item of value.slice(-MAX_VIEW_MODES) as unknown[]) {
+    if (!Array.isArray(item)) continue;
+    const [key, saved] = item as unknown[];
+    const mode = VIEW_MODES.find((candidate) => candidate === saved);
+    if (typeof key !== "string" || !key || key.length > MAX_VIEW_KEY) continue;
+    if (mode && mode !== "details") known.set(key, mode);
+  }
+  return [...known];
 }
 
 /** Stored values are untrusted: anything unexpected becomes the default. */
@@ -121,6 +151,7 @@ export function readPreferences(stored: unknown): Saved {
       size: width("size"),
     },
     searches: readSearches(saved.searches),
+    viewModes: readViewModes(saved.viewModes),
   };
 }
 
@@ -142,6 +173,13 @@ export const usePreferences = create<Preferences>()(
       },
       setColumnWidth: (column, width) => {
         set((state) => ({ columns: { ...state.columns, [column]: width } }));
+      },
+      setViewMode: (key, mode) => {
+        set(({ viewModes }) => {
+          const others = viewModes.filter(([saved]) => saved !== key);
+          if (mode === "details") return { viewModes: others };
+          return { viewModes: [...others, [key, mode] satisfies [ViewKey, ViewMode]].slice(-MAX_VIEW_MODES) };
+        });
       },
       toggleSearch: (search) => {
         set(({ searches }) => {

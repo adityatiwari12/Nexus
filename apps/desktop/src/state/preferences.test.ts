@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { COLUMN_WIDTHS, FIRST_COLLECTIONS, readPreferences } from "./preferences";
+import {
+  COLUMN_WIDTHS,
+  FIRST_COLLECTIONS,
+  MAX_VIEW_MODES,
+  readPreferences,
+  usePreferences,
+  viewModeOf,
+} from "./preferences";
 
 describe("readPreferences", () => {
   it.each([null, "x", 4, {}, { theme: "neon", density: 3, sidebarWidth: "9", columns: [] }])(
@@ -12,6 +19,7 @@ describe("readPreferences", () => {
         sidebarWidth: 200,
         columns: COLUMN_WIDTHS,
         searches: FIRST_COLLECTIONS,
+        viewModes: [],
       });
     },
   );
@@ -30,5 +38,29 @@ describe("readPreferences", () => {
     const saved = readPreferences({ sidebarWidth: 5000, columns: { name: 1, type: 120 } });
     expect(saved.sidebarWidth).toBe(200);
     expect(saved.columns).toEqual({ ...COLUMN_WIDTHS, type: 120 });
+  });
+
+  it("keeps known views and drops anything else in their place", () => {
+    const viewModes = [["d:\\a", "large"], ["d:\\b", "huge"], ["", "small"], "x", ["search", "small"]];
+    const saved = readPreferences({ viewModes });
+    expect(saved.viewModes).toEqual([
+      ["d:\\a", "large"],
+      ["search", "small"],
+    ]);
+    expect(viewModeOf(saved, "d:\\a")).toBe("large");
+    expect(viewModeOf(saved, "__proto__")).toBe("details");
+  });
+});
+
+describe("setViewMode", () => {
+  it("remembers a view for each folder, and forgets the oldest", () => {
+    const { setViewMode } = usePreferences.getState();
+    for (let i = 0; i <= MAX_VIEW_MODES; i++) setViewMode(`d:\\${i}`, "medium");
+    const mode = (key: string) => viewModeOf(usePreferences.getState(), key);
+    expect(mode("d:\\0")).toBe("details");
+    expect(mode("d:\\1")).toBe("medium");
+    setViewMode("d:\\1", "details");
+    expect(usePreferences.getState().viewModes).toHaveLength(MAX_VIEW_MODES - 1);
+    usePreferences.setState({ viewModes: [] });
   });
 });
