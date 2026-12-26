@@ -35,7 +35,7 @@ npm run tauri build -- --config '{\"identifier\":\"io.github.adityatiwari12.nexu
 
 ## Sign
 
-Not set up. Without a signature, SmartScreen warns whoever downloads the installer, and some antivirus programs are suspicious.
+Not set up. Nexus is free and has no budget for a certificate, so only a free program for open source projects is an option. Without a signature, SmartScreen warns whoever downloads the installer, and some antivirus programs are suspicious.
 
 1. Choose a certificate. Each choice needs a proven identity, and most cost money: a cloud signing service, such as Azure Artifact Signing, a certificate from a certificate authority on a hardware token, or a program that signs open source projects for free, such as the SignPath Foundation. Check who may apply and the price at that time.
 2. Keep the key in the service or on the token, never in the repository or in a plain CI secret.

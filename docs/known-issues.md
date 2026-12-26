@@ -15,6 +15,7 @@ For version 0.1.0. Nexus is young: keep backups of files that matter.
 - Folders on removable and network drives refresh only with F5.
 - Network drives, FAT and exFAT have not been tested with real devices.
 - Commands that other programs add to the context menu are only in Explorer.
+- Dropping files with a real mouse, and the Properties, Open with and Show in Explorer windows, have not been checked by hand yet.
 
 ## Search
 

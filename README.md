@@ -28,6 +28,12 @@ Nexus makes no network requests of its own and collects no telemetry.
 
 Nothing is searchable until you choose folders. Nexus then keeps the names, dates and sizes of the files in them in `%LOCALAPPDATA%\io.github.adityatiwari12.nexus`, with your choices and the history of file changes. It reads what is in documents only after you turn on **Also search the text of documents**, keeps their text in the `content` folder there, and deletes that folder when you turn it off. The same goes for **Sources**, which keeps the names of downloads and sites in the `downloads` folder. The data is not encrypted. It is protected by your Windows user account.
 
+## Install
+
+Download the installer from [the releases](https://github.com/adityatiwari12/Nexus/releases) and run it. You need Windows 11 x64, but no administrator rights.
+
+The installer is not signed, so Windows may say that it protected your PC. To check your download first, compare the result of `Get-FileHash <file>` in PowerShell with the SHA-256 hash on the release page. Then choose **More info** and **Run anyway**.
+
 ## Build and run
 
 You need Windows 11 x64 and:
