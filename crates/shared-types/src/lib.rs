@@ -15,7 +15,7 @@ mod storage;
 
 pub use content::{
     ContentChange, ContentState, ContentStatus, ExcerptsRequest, Preview, PreviewRequest,
-    UnreadCounts,
+    ThumbnailsRequest, UnreadCounts,
 };
 pub use diagnostics::{DataPart, Diagnostics};
 pub use downloads::{

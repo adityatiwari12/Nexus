@@ -35,6 +35,7 @@ import { useShellAction } from "./FileCommands";
 import { COLUMNS, ColumnHeader, GRIDS, Row } from "./FileRow";
 import { FileTile } from "./FileTile";
 import { QuickLook } from "./QuickLook";
+import { thumbnailKey, useThumbnails } from "./useThumbnails";
 import { arrowTarget, TILE_INSET, TILES, tilesPerLine } from "./tiles";
 
 const HEADER_HEIGHT = 30;
@@ -202,6 +203,9 @@ function Files({ folder, mode }: { folder: ReadyFolder; mode: ViewMode }) {
     // Tiles have no room for a passage.
     tile ? NO_ENTRIES : lines.map((line) => entryAt(folder, line.index)),
   );
+  // Small icons have no room for a picture.
+  const pixels = tile && mode !== "small" ? Math.ceil(tile.image * devicePixelRatio) : 0;
+  useThumbnails(folder, firstInView, lastInView, pixels);
   useEffect(() => {
     Object.assign(store.getState().viewport, {
       firstRow: first,
@@ -480,7 +484,13 @@ function Files({ folder, mode }: { folder: ReadyFolder; mode: ViewMode }) {
                   }}
                 >
                   {itemsIn(line.index).map((index, column) => (
-                    <FileTile key={index} {...itemProps(index)} column={column} mode={mode} />
+                    <FileTile
+                      key={index}
+                      {...itemProps(index)}
+                      column={column}
+                      mode={mode}
+                      picture={thumbnailKey(folder, entryAt(folder, index), pixels)}
+                    />
                   ))}
                 </div>
               ),

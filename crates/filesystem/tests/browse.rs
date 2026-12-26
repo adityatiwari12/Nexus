@@ -554,3 +554,21 @@ fn extra_copies_never_include_the_oldest_of_a_group() {
     assert_eq!(whole(&[0, 1, 2, 4]), 1);
     assert_eq!(whole(&[0, 1, 2, 3, 4]), 2);
 }
+
+#[test]
+fn tells_which_entries_are_local_files() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("a.jpg"), b"12345").unwrap();
+    fs::write(dir.path().join("b.jpg"), b"1").unwrap();
+    fs::create_dir(dir.path().join("folder")).unwrap();
+    let browser = Browser::default();
+    let page = list(&browser, dir.path()).unwrap();
+    let id = |name| entry_ref(&page, name).entry_id;
+
+    let ids = [id("b.jpg"), 99, id("folder"), id("a.jpg")];
+    let files = browser.local_files(page.listing_id, &ids).unwrap();
+
+    let found: Vec<_> = files.iter().map(|file| (file.id, file.size)).collect();
+    assert_eq!(found, [(id("b.jpg"), 1), (id("a.jpg"), 5)]);
+    assert!(files[1].path.ends_with("a.jpg") && files[1].modified_ms.is_some());
+}

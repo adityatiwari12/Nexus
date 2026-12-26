@@ -34,6 +34,7 @@
     "allow-watch-content",
     "allow-change-content",
     "allow-excerpts",
+    "allow-thumbnails",
     "allow-preview",
     "allow-preview-image",
     "allow-watch-downloads",

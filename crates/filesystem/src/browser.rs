@@ -44,6 +44,15 @@ pub struct Target {
     pub created: u64,
 }
 
+/// A listed file whose content is on this computer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LocalFile {
+    pub id: u32,
+    pub path: PathBuf,
+    pub size: u64,
+    pub modified_ms: Option<i64>,
+}
+
 /// An item that was found without listing its folder.
 #[derive(Clone, Debug)]
 pub struct Found {
@@ -255,6 +264,26 @@ impl Browser {
             });
         }
         Ok(targets)
+    }
+
+    /// Those of the entries that are files and can be read without a download,
+    /// in the order given.
+    pub fn local_files(&self, listing_id: u64, ids: &[u32]) -> Result<Vec<LocalFile>, NexusError> {
+        let listing = self.listing(listing_id)?;
+        let local = |&id: &u32| {
+            let raw = listing.snapshot.entries.get(id as usize)?;
+            let elsewhere = raw.link || scan::is_cloud_only(raw.attributes);
+            if raw.is_directory() || elsewhere {
+                return None;
+            }
+            Some(LocalFile {
+                id,
+                path: target(&listing, id).ok()?.path,
+                size: raw.size,
+                modified_ms: raw.modified_ms,
+            })
+        };
+        Ok(ids.iter().filter_map(local).collect())
     }
 
     pub fn entry_ids(&self, request: &EntryIdsRequest) -> Result<Vec<u32>, NexusError> {

@@ -2,13 +2,18 @@
 
 use std::{
     collections::{HashSet, VecDeque},
+    fs,
+    os::windows::fs::MetadataExt,
     path::PathBuf,
     sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError},
     thread::{self, JoinHandle},
     time::Duration,
 };
 
-use nexus_platform_win::{Apartment, cached_thumbnail, is_network, lower_thread_priority};
+use nexus_filesystem::is_cloud_only;
+use nexus_platform_win::{
+    Apartment, cached_thumbnail, is_network, lower_thread_priority, verbatim,
+};
 use nexus_search::Kind;
 
 use crate::{
@@ -44,8 +49,8 @@ pub enum Answer {
     Image(Vec<u8>),
     /// There is no thumbnail.
     None,
-    /// The length of a video in milliseconds.
-    Duration(u64),
+    /// The length of a video in milliseconds, if it says so.
+    Duration(Option<u64>),
 }
 
 type Listener = Arc<dyn Fn(u32, Answer) + Send + Sync>;
@@ -222,11 +227,11 @@ fn work(shared: &Shared) {
         let answer = match (job.part, found) {
             (Part::Image(_), Some(bytes)) => Answer::Image(bytes),
             (Part::Image(_), None) => Answer::None,
-            (Part::Duration, Some(bytes)) => match bytes.as_slice().try_into() {
-                Ok(bytes) => Answer::Duration(u64::from_le_bytes(bytes)),
-                Err(_) => continue,
-            },
-            (Part::Duration, None) => continue,
+            (Part::Duration, found) => Answer::Duration(
+                found
+                    .and_then(|bytes| bytes.as_slice().try_into().ok())
+                    .map(u64::from_le_bytes),
+            ),
         };
         (job.answer)(job.id, answer);
     }
@@ -280,6 +285,11 @@ fn find(shared: &Shared, apartment: &Apartment, maker: &mut Maker, job: &Job) ->
         && let Ok(bytes) = cached_thumbnail(apartment, &file.path, size)
     {
         return Some(bytes);
+    }
+    // It may have changed, or been moved online, since it was listed.
+    let metadata = fs::symlink_metadata(verbatim(&file.path)).ok()?;
+    if metadata.file_size() != file.size || is_cloud_only(metadata.file_attributes()) {
+        return None;
     }
     // Reading every file of a folder over the network would take it over.
     let made = if is_network(&file.path) {

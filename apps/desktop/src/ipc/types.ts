@@ -65,6 +65,7 @@ export type { SortKey } from "./bindings/SortKey";
 export type { SourceCount } from "./bindings/SourceCount";
 export type { StorageItem } from "./bindings/StorageItem";
 export type { StorageReport } from "./bindings/StorageReport";
+export type { ThumbnailsRequest } from "./bindings/ThumbnailsRequest";
 export type { TransferRequest } from "./bindings/TransferRequest";
 export type { ViewOptions } from "./bindings/ViewOptions";
 export type { Volume } from "./bindings/Volume";

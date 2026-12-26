@@ -7,6 +7,7 @@ import type { ExplorerState, ExplorerStore } from "./explorer";
 import type { IndexState, IndexStore } from "./searchIndex";
 import type { OperationsState, OperationsStore } from "./operations";
 import type { TabsState, TabsStore } from "./tabs";
+import { ThumbnailStore } from "./thumbnails";
 
 /** For answers that only one part of the interface needs. */
 export const ApiContext = createContext<NexusApi | null>(null);
@@ -21,6 +22,8 @@ export function useApi(): NexusApi {
 export const ExplorerContext = createContext<ExplorerStore | null>(null);
 /** Which side of a split view this is: 0 or 1. */
 export const PaneContext = createContext(0);
+/** Shared by all tabs. */
+export const ThumbnailsContext = createContext(new ThumbnailStore());
 export const TabsContext = createContext<TabsStore | null>(null);
 
 export function useExplorerStore(): ExplorerStore {

@@ -2269,6 +2269,7 @@ dependencies = [
  "nexus-operations",
  "nexus-platform-win",
  "nexus-shared-types",
+ "nexus-thumbnails",
  "tauri",
  "tauri-build",
  "tempfile",
@@ -2387,6 +2388,7 @@ name = "nexus-thumbnails"
 version = "0.1.0"
 dependencies = [
  "blake3",
+ "nexus-filesystem",
  "nexus-platform-win",
  "nexus-search",
  "rusqlite",

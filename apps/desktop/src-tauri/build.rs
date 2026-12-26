@@ -28,6 +28,7 @@ const COMMANDS: &[&str] = &[
     "watch_content",
     "change_content",
     "excerpts",
+    "thumbnails",
     "preview",
     "preview_image",
     "watch_downloads",

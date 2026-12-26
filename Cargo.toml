@@ -21,6 +21,7 @@ nexus-operations = { path = "crates/operations" }
 nexus-platform-win = { path = "crates/platform-win" }
 nexus-search = { path = "crates/search" }
 nexus-shared-types = { path = "crates/shared-types" }
+nexus-thumbnails = { path = "crates/thumbnails" }
 blake3 = "1.8.2"
 jiff = "1.1.1"
 memchr = "2.8.0"

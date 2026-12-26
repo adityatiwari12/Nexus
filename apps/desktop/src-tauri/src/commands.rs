@@ -6,7 +6,7 @@ use std::{io, path::PathBuf, sync::Arc, time::Duration};
 use nexus_content::Content;
 use nexus_downloads::Downloads;
 use nexus_duplicates::{Duplicates, LEAST_BYTES};
-use nexus_filesystem::Browser;
+use nexus_filesystem::{Browser, LocalFile};
 use nexus_index::{Change, Index, Known};
 use nexus_operations::{Operations, TransferMode};
 use nexus_platform_win::FileClipboard;
@@ -18,11 +18,12 @@ use nexus_shared_types::{
     ListRequest, LocateRequest, Location, NexusError, OpenRequest, Operation, OperationEvent,
     PageRequest, PasteRequest, Places, Preview, PreviewRequest, RenameRequest, ResolveRequest,
     RulePreview, SearchPage, SearchRequest, Selection, ShellAction, ShellRequest, StorageReport,
-    TransferRequest, WatchRequest,
+    ThumbnailsRequest, TransferRequest, WatchRequest,
 };
+use nexus_thumbnails::{Answer, File as Pictured, Thumbnails, Want};
 use tauri::{
     AppHandle, Manager, State, WebviewWindow, async_runtime,
-    ipc::{Channel, Response},
+    ipc::{Channel, InvokeResponseBody, Response},
 };
 
 use crate::{drops::Drops, live::LiveFolders, preview::Previews};
@@ -493,6 +494,71 @@ pub async fn excerpts(
             Ok(content.excerpt(&path, &request.terms))
         })
         .collect()
+    })
+    .await
+}
+
+/// More than fits on a screen, with some around it.
+const MAX_THUMBNAILS: usize = 2_000;
+
+/// A number for the entry, one for what follows, and that. The interface
+/// reads it in `src/ipc/thumbnails.ts`.
+fn thumbnail_message(id: u32, answer: Answer) -> Vec<u8> {
+    let (kind, content) = match answer {
+        Answer::None => (0u32, Vec::new()),
+        Answer::Image(bytes) => (1, bytes),
+        Answer::Duration(ms) => (2, ms.map_or(-1.0, |ms| ms as f64).to_le_bytes().to_vec()),
+    };
+    let mut message = Vec::with_capacity(8 + content.len());
+    message.extend(id.to_le_bytes());
+    message.extend(kind.to_le_bytes());
+    message.extend(content);
+    message
+}
+
+/// Sends pictures of the listed files as they are found or made, until the
+/// pane asks for others.
+#[tauri::command]
+pub async fn thumbnails(
+    engine: Engine<'_>,
+    thumbnails: State<'_, Arc<Thumbnails>>,
+    request: ThumbnailsRequest,
+    events: Channel<InvokeResponseBody>,
+) -> Result<(), NexusError> {
+    let (engine, thumbnails) = (Arc::clone(&engine), Arc::clone(&thumbnails));
+    blocking(move || {
+        let mut ids = request.entry_ids;
+        ids.truncate(MAX_THUMBNAILS);
+        let files = if ids.is_empty() {
+            Vec::new()
+        } else {
+            engine.local_files(request.listing_id, &ids)?
+        };
+        let pictured = |file: LocalFile| {
+            let LocalFile {
+                id,
+                path,
+                size,
+                modified_ms,
+            } = file;
+            let file = Pictured {
+                path,
+                size,
+                modified_ms,
+            };
+            (id, file)
+        };
+        thumbnails.want(Want {
+            pane: request.pane,
+            sequence: request.sequence,
+            files: files.into_iter().map(pictured).collect(),
+            pixels: request.pixels,
+            answer: Box::new(move |id, answer| {
+                // Fails only when the window is gone.
+                let _ = events.send(InvokeResponseBody::Raw(thumbnail_message(id, answer)));
+            }),
+        });
+        Ok(())
     })
     .await
 }

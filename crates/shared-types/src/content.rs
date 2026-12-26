@@ -75,6 +75,25 @@ pub struct PreviewRequest {
     pub entry: EntryRef,
 }
 
+/// The files one side of the window shows as pictures. Replaces what it asked
+/// for before.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[ts(export)]
+pub struct ThumbnailsRequest {
+    /// 0 or 1.
+    pub pane: u8,
+    /// Requests can overtake each other; the highest number counts.
+    #[ts(type = "number")]
+    pub sequence: u64,
+    #[ts(type = "number")]
+    pub listing_id: u64,
+    /// Most urgent first. Empty: nothing is needed any more.
+    pub entry_ids: Vec<u32>,
+    /// The longest side on the screen, in physical pixels.
+    pub pixels: u32,
+}
+
 /// What Quick Look shows of a file.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "kind", rename_all = "lowercase")]

@@ -5,6 +5,7 @@ import type { Entry } from "../../ipc/types";
 import { categoryOf, formatDate, formatSize, typeLabel } from "../../lib/format";
 import { Marked } from "./FileRow";
 import { RenameInput } from "./RenameInput";
+import { Thumbnail } from "./Thumbnail";
 import { TILES, type TileMode } from "./tiles";
 
 interface Props {
@@ -13,6 +14,8 @@ interface Props {
   column: number;
   entry: Entry | undefined;
   mode: TileMode;
+  /** From `thumbnailKey`: the picture to show in place of the icon. */
+  picture: string | null;
   selected: boolean;
   active: boolean;
   cut: boolean;
@@ -60,6 +63,7 @@ function Marks({ entry }: { entry: Entry }) {
 export const FileTile = memo(function FileTile(props: Props) {
   const { entry, mode, selected, active, renaming, terms } = props;
   const { image } = TILES[mode];
+  const iconSize = Math.round(image * 0.75);
   const small = mode === "small";
   const faded = entry?.hidden || props.cut ? "opacity-60" : "";
   let content = <span className="m-auto text-meta text-muted">Loading…</span>;
@@ -83,7 +87,16 @@ export const FileTile = memo(function FileTile(props: Props) {
           className={`relative grid shrink-0 place-items-center ${faded}`}
           style={{ width: image, height: image }}
         >
-          <FileIcon category={categoryOf(entry)} size={Math.round(image * 0.75)} />
+          {props.picture === null ? (
+            <FileIcon category={categoryOf(entry)} size={iconSize} />
+          ) : (
+            <Thumbnail
+              picture={props.picture}
+              category={categoryOf(entry)}
+              size={image}
+              iconSize={iconSize}
+            />
+          )}
           {(entry.link || entry.cloudOnly) && (
             <span className="absolute bottom-0 left-0 flex gap-1 rounded-row bg-raised p-0.5">
               <Marks entry={entry} />

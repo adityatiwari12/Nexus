@@ -42,9 +42,11 @@ import type {
   Selection,
   ShellRequest,
   StorageReport,
+  ThumbnailsRequest,
   TransferRequest,
   WatchRequest,
 } from "../ipc/types";
+import type { ThumbnailAnswer } from "../ipc/thumbnails";
 
 export function makeEntry(id: number, overrides: Partial<Entry> = {}): Entry {
   return {
@@ -307,6 +309,18 @@ export class FakeApi implements NexusApi {
     return preview
       ? Promise.resolve(preview)
       : Promise.reject(asError({ code: "ACCESS_DENIED", message: "Windows denied access." }));
+  }
+
+  thumbnailRequests: ThumbnailsRequest[] = [];
+  answerThumbnail: (id: number, answer: ThumbnailAnswer) => void = () => undefined;
+
+  thumbnails(
+    request: ThumbnailsRequest,
+    onAnswer: (id: number, answer: ThumbnailAnswer) => void,
+  ): Promise<void> {
+    this.thumbnailRequests.push(request);
+    this.answerThumbnail = onAnswer;
+    return Promise.resolve();
   }
 
   previewImage = () => Promise.resolve(new ArrayBuffer(4));

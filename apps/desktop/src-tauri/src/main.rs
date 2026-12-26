@@ -7,7 +7,11 @@ mod drops;
 mod live;
 mod preview;
 
-use std::{path::PathBuf, sync::Arc};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Duration,
+};
 
 use commands::Files;
 use drops::Drops;
@@ -18,11 +22,26 @@ use nexus_duplicates::Duplicates;
 use nexus_filesystem::Browser;
 use nexus_index::{Index, Options, Place};
 use nexus_operations::{Operations, WindowsRecycleBin};
+use nexus_thumbnails::Thumbnails;
 use preview::Previews;
 use tauri::{Manager, WindowEvent};
 
 /// Starts this program as the process that reads documents.
 const EXTRACT_TEXT: &str = "--extract-text";
+
+/// Starts this program as the process that makes thumbnails.
+const MAKE_THUMBNAILS: &str = "--make-thumbnails";
+
+fn thumbnail_options(data: &Path, program: PathBuf) -> nexus_thumbnails::Options {
+    nexus_thumbnails::Options {
+        store: data.join("thumbnails.db"),
+        limit: 256 * 1024 * 1024,
+        program,
+        argument: MAKE_THUMBNAILS,
+        timeout: Duration::from_secs(5),
+        rest_after: Duration::from_secs(30),
+    }
+}
 
 fn search_options(data: PathBuf) -> Options {
     let places = nexus_platform_win::known_folders().into_iter();
@@ -46,6 +65,10 @@ fn main() {
     if std::env::args().nth(1).as_deref() == Some(EXTRACT_TEXT) {
         // Its parent notices when it ends early.
         let _ = nexus_extract::serve();
+        return;
+    }
+    if std::env::args().nth(1).as_deref() == Some(MAKE_THUMBNAILS) {
+        let _ = nexus_thumbnails::serve();
         return;
     }
     let context = tauri::generate_context!();
@@ -89,6 +112,8 @@ fn main() {
             app.manage(files);
             let index = Arc::new(Index::open(search_options(folder.clone()))?);
             let program = std::env::current_exe()?;
+            let thumbnails = Thumbnails::new(thumbnail_options(&folder, program.clone()));
+            app.manage(Arc::new(thumbnails));
             app.manage(Arc::new(Previews::new(program.clone(), EXTRACT_TEXT)));
             let content = Content::open(&folder, Arc::clone(&index), program, EXTRACT_TEXT)?;
             app.manage(Arc::new(content));
@@ -134,6 +159,7 @@ fn main() {
             commands::watch_content,
             commands::change_content,
             commands::excerpts,
+            commands::thumbnails,
             commands::preview,
             commands::preview_image,
             commands::watch_downloads,

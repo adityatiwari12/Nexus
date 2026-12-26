@@ -16,6 +16,7 @@ const host = {
 const downloads = "C:\\Users\\t\\Downloads";
 
 beforeEach(() => {
+  usePreferences.setState({ viewModes: [] });
   api = new FakeApi();
   api.folders.set(downloads, [
     makeEntry(0, { name: "Work", kind: "directory", extension: "", size: null }),
@@ -164,6 +165,45 @@ describe("App", () => {
     expect(await screen.findByText("<img src=x onerror=alert(1)>.txt")).toBeTruthy();
     expect(screen.getAllByRole("row").length).toBeLessThan(60);
     expect(document.querySelector("img")).toBeNull();
+  });
+
+  it("shows pictures in place of icons, for what is on the screen", async () => {
+    let made = 0;
+    URL.createObjectURL = () => `blob:${String(++made)}`;
+    api.folders.set(downloads, [
+      makeEntry(0, { name: "text.txt" }),
+      makeEntry(1, { name: "a.jpg", extension: "jpg" }),
+      makeEntry(2, { name: "b.jpg", extension: "jpg", cloudOnly: true }),
+      makeEntry(3, { name: "c.mp4", extension: "mp4" }),
+      ...Array.from({ length: 900 }, (_, i) =>
+        makeEntry(i + 4, { name: `${String(i)}.png`, extension: "png" }),
+      ),
+    ]);
+    const user = await openDownloads();
+    await user.keyboard("{Control>}{Shift>}[Digit4]{/Shift}{/Control}");
+    await waitFor(() => {
+      expect(api.thumbnailRequests).toHaveLength(1);
+    });
+    const [request] = api.thumbnailRequests;
+    expect(request?.entryIds.slice(0, 3)).toEqual([1, 3, 4]);
+    expect(request?.entryIds.length).toBeLessThan(80);
+    expect(request?.pixels).toBe(112);
+
+    act(() => {
+      api.answerThumbnail(1, { kind: "image", image: new Uint8Array(3) });
+      api.answerThumbnail(3, { kind: "none" });
+    });
+    const picture = (name: string) =>
+      screen.getByText(name).closest("[role=gridcell]")?.querySelector("img")?.getAttribute("src");
+    expect(picture("a.jpg")).toBe("blob:1");
+    expect(picture("c.mp4")).toBeUndefined();
+
+    // Leaving the folder ends the work for it.
+    await user.click(screen.getByRole("button", { name: "Home" }));
+    await waitFor(() => {
+      expect(api.thumbnailRequests.at(-1)?.entryIds).toEqual([]);
+    });
+    expect(api.thumbnailRequests.at(-1)?.sequence).toBeGreaterThan(request?.sequence ?? 0);
   });
 
   it("shows a folder as icons, and remembers it for that folder only", async () => {

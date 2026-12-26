@@ -42,9 +42,11 @@ import type {
   Selection,
   ShellRequest,
   StorageReport,
+  ThumbnailsRequest,
   TransferRequest,
   WatchRequest,
 } from "./types";
+import { readThumbnail, type ThumbnailAnswer } from "./thumbnails";
 
 /** Everything the interface may ask of the engine. */
 export interface NexusApi {
@@ -80,6 +82,11 @@ export interface NexusApi {
   changeContent(change: ContentChange): Promise<void>;
   /** The passage that matches in each document, in the order asked for. */
   excerpts(request: ExcerptsRequest): Promise<(string | null)[]>;
+  /** Finds or makes pictures of files, until the pane asks for others. */
+  thumbnails(
+    request: ThumbnailsRequest,
+    onAnswer: (id: number, answer: ThumbnailAnswer) => void,
+  ): Promise<void>;
   preview(request: PreviewRequest): Promise<Preview>;
   previewImage(request: PreviewRequest): Promise<ArrayBuffer>;
   /** Like `watchIndex`, for the followed downloads. */
@@ -144,6 +151,14 @@ export const tauriApi: NexusApi = {
   watchContent: (onStatus) => invoke("watch_content", { events: new Channel(onStatus) }),
   changeContent: (change) => invoke("change_content", { change }),
   excerpts: (request) => invoke("excerpts", { request }),
+  thumbnails: (request, onAnswer) =>
+    invoke("thumbnails", {
+      request,
+      events: new Channel<ArrayBuffer>((message) => {
+        const { id, answer } = readThumbnail(message);
+        onAnswer(id, answer);
+      }),
+    }),
   preview: (request) => invoke("preview", { request }),
   previewImage: (request) => invoke("preview_image", { request }),
   watchDownloads: (onStatus) => invoke("watch_downloads", { events: new Channel(onStatus) }),
