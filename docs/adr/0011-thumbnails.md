@@ -18,7 +18,11 @@ The icon views show pictures and video frames. Windows can make them, but the co
 
 Unlike the process that reads documents, it is told the path, because Windows needs one to choose a reader.
 
-**Only what is on the screen.** 60 ms after scrolling stops, a pane sends the files it shows, then those one screen after and before. That replaces its earlier request, so work for a folder the user left is dropped. Two workers with low priority answer over a channel. The length of a video is less urgent than any picture and is asked for last.
+**Only what is on the screen.** A pane sends the files it shows, then those one screen after and before. It does so at once when a view opens, and while the user scrolls only after 60 ms without movement. That replaces its earlier request, so work for a folder the user left is dropped. Two workers with low priority answer over a channel. The length of a video is less urgent than any picture and is asked for last.
+
+**Sizes fit the views.** Pictures are made with 64, 96, 128, 192, 256, 320 or 512 pixels on the longest side, the smallest that is not blurred. Larger ones only take longer to send and decode.
+
+**The processor draws the window, not the graphics card** (`--disable-gpu-rasterization` in `tauri.conf.json`). Otherwise WebView2 copies every picture that scrolls by to the graphics card and keeps several hundred megabytes there, whatever the size of the pictures, and does not let go when it is told that memory is low. Scrolling was as smooth without it. Setting browser arguments replaces the defaults of Tauri, so those are repeated there. Drawing pictures on canvases, and limits for graphics memory, were tried and helped less or not at all.
 
 **A picture belongs to one version of a file:** its path, size and modified time. A changed file gets a new picture.
 

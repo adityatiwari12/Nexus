@@ -15,8 +15,9 @@ use nexus_search::Kind;
 pub use process::serve;
 pub use queue::{Answer, Options, Thumbnails, Want};
 
-/// The sizes that are made, by their longest side in pixels.
-const SIZES: [u32; 3] = [96, 256, 512];
+/// The sizes that are made, by their longest side in pixels. Close to what the
+/// views show at common display scales: larger images only cost time and memory.
+const SIZES: [u32; 7] = [64, 96, 128, 192, 256, 320, 512];
 
 /// One version of a file. A changed file is another one.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -47,8 +48,8 @@ mod tests {
     #[test]
     fn sizes_are_shared() {
         assert_eq!(
-            [1, 96, 97, 256, 5000].map(size_for),
-            [96, 96, 256, 256, 512]
+            [1, 96, 97, 256, 260, 5000].map(size_for),
+            [64, 96, 128, 256, 320, 512]
         );
     }
 }

@@ -14,6 +14,7 @@
 
 ### Fixed
 
+- Scrolling through pictures takes much less memory, and pictures that were made before appear sooner
 - Searches without a name, such as `last 7 days`, listed files like `.cargo-ok` before all others. The newest files come first now
 
 ## 0.1.0 - 2026-12-26

@@ -203,8 +203,10 @@ function Files({ folder, mode }: { folder: ReadyFolder; mode: ViewMode }) {
     // Tiles have no room for a passage.
     tile ? NO_ENTRIES : lines.map((line) => entryAt(folder, line.index)),
   );
-  // Small icons have no room for a picture.
-  const pixels = tile && mode !== "small" ? Math.ceil(tile.image * devicePixelRatio) : 0;
+  // Small icons have no room for a picture. Before the width is known, it is
+  // not clear which files are on the screen.
+  const pictures = tile && mode !== "small" && width !== null;
+  const pixels = pictures ? Math.ceil(tile.image * devicePixelRatio) : 0;
   useThumbnails(folder, firstInView, lastInView, pixels);
   useEffect(() => {
     Object.assign(store.getState().viewport, {

@@ -4,7 +4,7 @@ import { categoryOf } from "../../lib/format";
 import { PaneContext, ThumbnailsContext, useApi } from "../../state/context";
 import { entryAt, pathOf, type ReadyFolder } from "../../state/explorer";
 
-/** Scrolling has to pause for this long before anything is asked for. */
+/** While the view keeps changing, it has to rest for this long before anything is asked for. */
 const SETTLED_MS = 60;
 
 /** Across all panes, so that the engine can tell which request is newest. */
@@ -35,9 +35,14 @@ export function useThumbnails(folder: ReadyFolder, first: number, last: number, 
   const pane = useContext(PaneContext);
   /** Whether the engine may still be busy for this pane. */
   const busy = useRef(false);
+  /** When the view last changed. */
+  const changed = useRef(-Infinity);
 
   useEffect(() => {
     if (pixels === 0) return;
+    const now = performance.now();
+    const moving = now - changed.current < SETTLED_MS;
+    changed.current = now;
     const timer = setTimeout(() => {
       const { listingId } = folder;
       const screen = last - first + 1;
@@ -63,7 +68,7 @@ export function useThumbnails(folder: ReadyFolder, first: number, last: number, 
         })
         // The files keep their icons.
         .catch(() => undefined);
-    }, SETTLED_MS);
+    }, moving ? SETTLED_MS : 0);
     return () => {
       clearTimeout(timer);
     };

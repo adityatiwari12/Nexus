@@ -53,6 +53,27 @@ The difference is the System section, which measures once a second. It stops whe
 
 After scrolling through photos in all five views, Nexus and its processes used 436 MB of private memory, and 383 MB shortly after leaving the folder. The caches are limited, but WebView2 also keeps decoded images and does not return memory at once.
 
+## After the changes for 0.2.0
+
+Measured on 2026-12-27 on the same computer, this time at 144 Hz. Pictures come from the store of Nexus after a restart, in Large icons, three runs. The aim of 150 ms is met.
+
+| Files | First picture | All 24 pictures |
+|---|---|---|
+| Photos | 52 to 55 ms | 74 to 82 ms |
+| Short videos | 30 to 36 ms | 42 to 57 ms |
+
+Private working set of Nexus and its processes while scrolling through 2,000 photos in one view after the other, one run each. "Before" is the build of `9389dd3` at 144 Hz. It uses more than in the table above, probably because more frames were drawn.
+
+| | Before | After |
+|---|---|---|
+| Home | 135 MB | 139 MB |
+| After Medium icons | 419 MB | 279 MB |
+| After Large icons | 615 MB | 295 MB |
+| After Extra large icons | 750 MB | 304 MB |
+| 13 s after leaving the folder | 743 MB | 287 MB |
+
+The build of `9389dd3` with only the graphics card setting changed scrolled as smoothly as without it: 6.9 ms p50 and at most 7.1 ms p95 in every view. Opening 20,000 files took 34.4 instead of 33.5 ms (p50).
+
 ## Not measured
 
 A screen filled from the cache of Windows, network drives, and computers with fewer processor cores.

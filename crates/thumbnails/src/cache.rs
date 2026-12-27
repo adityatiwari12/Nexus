@@ -54,8 +54,9 @@ pub fn key(file: &File, part: Part) -> Key {
 
 pub struct Cache {
     database: Connection,
-    /// Bytes of everything kept.
-    total: u64,
+    /// Bytes of everything kept. Counted when something is first added, because
+    /// that takes longer than finding the images of a whole screen.
+    total: Option<u64>,
     limit: u64,
 }
 
@@ -100,16 +101,17 @@ impl Cache {
                 connect(path)
             })
             .ok()?;
-        let total: i64 = database
-            .query_row("SELECT TOTAL(LENGTH(bytes)) FROM kept", [], |row| {
-                row.get::<_, f64>(0).map(|bytes| bytes as i64)
-            })
-            .ok()?;
         Some(Self {
             database,
-            total: total.cast_unsigned(),
+            total: None,
             limit,
         })
+    }
+
+    fn count(&self) -> rusqlite::Result<u64> {
+        let sum = "SELECT TOTAL(LENGTH(bytes)) FROM kept";
+        let total: f64 = self.database.query_row(sum, [], |row| row.get(0))?;
+        Ok(total as u64)
     }
 
     pub fn get(&self, key: &Key) -> Option<Vec<u8>> {
@@ -148,12 +150,16 @@ impl Cache {
         if added == 0 {
             return Ok(());
         }
-        self.total += bytes.len() as u64;
-        if self.total <= self.limit {
+        let total = match self.total {
+            Some(before) => before + bytes.len() as u64,
+            None => self.count()?,
+        };
+        self.total = Some(total);
+        if total <= self.limit {
             return Ok(());
         }
         // Some room to spare, so that this does not happen every time.
-        let enough = self.total - self.limit / 10 * 9;
+        let enough = total - self.limit / 10 * 9;
         let mut freed = 0;
         let mut chosen = Vec::new();
         {
@@ -175,7 +181,7 @@ impl Cache {
                 .execute([row])?;
         }
         transaction.commit()?;
-        self.total = self.total.saturating_sub(freed);
+        self.total = Some(total.saturating_sub(freed));
         Ok(())
     }
 }
@@ -217,19 +223,32 @@ mod tests {
                 .put_at(&key(number), &[number; 100], number.into())
                 .unwrap();
         }
-        assert_eq!(cache.total, 1000);
+        assert_eq!(cache.total, Some(1000));
         // Used again much later than the others.
         assert!(cache.get_at(&key(0), 100_000).is_some());
         cache.put_at(&key(10), &[10; 100], 100_000).unwrap();
-        assert_eq!(cache.total, 900);
+        assert_eq!(cache.total, Some(900));
         drop(cache);
 
         let cache = Cache::open(&path, 1000).unwrap();
-        assert_eq!(cache.total, 900);
         let kept: Vec<u8> = (0..=10)
             .filter(|&number| cache.get(&key(number)).is_some())
             .collect();
         assert_eq!(kept, [0, 3, 4, 5, 6, 7, 8, 9, 10]);
+    }
+
+    #[test]
+    fn the_limit_covers_what_an_earlier_run_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("thumbnails.db");
+        let mut cache = Cache::open(&path, 1000).unwrap();
+        cache.put_at(&[1; 32], &[1; 950], 1).unwrap();
+        drop(cache);
+        let mut cache = Cache::open(&path, 1000).unwrap();
+        cache.put_at(&[2; 32], &[2; 100], 2).unwrap();
+        assert_eq!(cache.total, Some(100));
+        assert!(cache.get_at(&[1; 32], 2).is_none());
+        assert!(cache.get_at(&[2; 32], 2).is_some());
     }
 
     #[test]
