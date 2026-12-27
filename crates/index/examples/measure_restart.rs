@@ -49,6 +49,7 @@ fn open(data: &Path) -> std::io::Result<Index> {
     Index::open(Options {
         data: data.to_path_buf(),
         skipped: Vec::new(),
+        programs: Vec::new(),
         places: Vec::new(),
     })
 }

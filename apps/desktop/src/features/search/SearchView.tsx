@@ -89,7 +89,7 @@ function Examples() {
 }
 
 const TOOL_FILES =
-  "Files that programs keep for themselves: names that start with a dot, and folders such as node_modules";
+  "Files that programs keep for themselves: names that start with a dot, and folders such as Program Files and node_modules";
 
 /** Says what a search without a name leaves out, and offers to list it. */
 function ToolFiles({ count, route }: { count: number; route: SearchRoute }) {

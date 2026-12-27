@@ -236,6 +236,20 @@ impl Parser<'_> {
             .get(1)
             .and_then(Token::word)
             .is_some_and(|next| matches!(next, "file" | "files" | "document" | "documents"));
+        if first == "my" && tokens.get(1).and_then(Token::word) == Some("files") {
+            self.query.kinds |= kind::MY_FILES.kinds;
+            let chip = self.chip(
+                ChipKind::Type,
+                kind::MY_FILES.label.to_owned(),
+                &tokens[..2],
+            );
+            chip.note = Some(
+                "Documents, pictures, videos, music, archives and installers. Not what programs \
+                 write for themselves, such as logs, settings and code."
+                    .to_owned(),
+            );
+            return Some(2);
+        }
         let used = 1 + usize::from(followed);
         if let Some(found) = kind::type_word(first, followed) {
             self.query.kinds |= found.kinds;
@@ -629,6 +643,28 @@ mod tests {
         assert_eq!(found.query.terms, ["beach"]);
         assert_eq!(found.labels(), ["Images", "Ignored: of", "Ignored: the"]);
         assert_eq!(parsed("the").query.terms, ["the"]);
+    }
+
+    #[test]
+    fn my_files_are_those_that_people_open() {
+        let found = parsed("my files from last 30 days");
+        assert_eq!(found.labels()[0], "My files");
+        assert!(found.query.terms.is_empty());
+        for (name, mine) in [
+            ("plan.docx", true),
+            ("photo.jpg", true),
+            ("setup.exe", true),
+            ("updater.log", false),
+            ("prefs.json", false),
+            ("settings.dat", false),
+        ] {
+            assert_eq!(
+                found.query.kinds & Kind::of_file(name).bit() != 0,
+                mine,
+                "{name}"
+            );
+        }
+        assert_eq!(parsed("my budget").query.terms, ["budget"]);
     }
 
     #[test]

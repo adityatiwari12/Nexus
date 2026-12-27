@@ -43,6 +43,7 @@ impl Fixture {
             Index::open(Options {
                 data: data.clone(),
                 skipped: Vec::new(),
+                programs: Vec::new(),
                 places: Vec::new(),
             })
             .unwrap(),

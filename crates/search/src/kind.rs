@@ -16,7 +16,7 @@ pub enum Kind {
 }
 
 impl Kind {
-    pub fn bit(self) -> u16 {
+    pub const fn bit(self) -> u16 {
         1 << self as u8
     }
 
@@ -78,6 +78,21 @@ const fn extensions(label: &'static str, extensions: &'static [&'static str]) ->
         term: None,
     }
 }
+
+/// What people make, save and open, but not what programs write for themselves,
+/// such as logs, settings and code.
+pub const MY_FILES: TypeWord = kinds(
+    "My files",
+    Kind::Pdf.bit()
+        | Kind::Text.bit()
+        | Kind::Spreadsheet.bit()
+        | Kind::Presentation.bit()
+        | Kind::Image.bit()
+        | Kind::Video.bit()
+        | Kind::Audio.bit()
+        | Kind::Archive.bit()
+        | Kind::Application.bit(),
+);
 
 /// `followed` tells whether a word such as "files" comes next.
 pub fn type_word(word: &str, followed: bool) -> Option<TypeWord> {

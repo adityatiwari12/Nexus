@@ -28,6 +28,7 @@ use nexus_search::{Context, MAX_QUERY_LENGTH, Query, parse};
 use nexus_shared_types::{Chip, ErrorCode, IndexStatus, NexusError, StorageReport};
 
 pub use nexus_search::Place;
+use query::Limits;
 use tree::Tree;
 use worker::{Message, Worker};
 
@@ -55,6 +56,9 @@ pub struct Options {
     pub data: PathBuf,
     /// Folders that are never read, such as the one Windows is in.
     pub skipped: Vec<PathBuf>,
+    /// Folders that programs are installed in. What is in them is searchable,
+    /// but does not belong to the user.
+    pub programs: Vec<PathBuf>,
     /// Folders the user can name in a search.
     pub places: Vec<Place>,
 }
@@ -122,6 +126,7 @@ pub struct Index {
     shared: Arc<Shared>,
     sender: Sender<Message>,
     places: Vec<Place>,
+    programs: Vec<PathBuf>,
     worker: Option<JoinHandle<()>>,
 }
 
@@ -133,6 +138,7 @@ impl Index {
         let Options {
             data,
             mut skipped,
+            programs,
             places,
         } = options;
         // Saving the index must not count as a change worth saving.
@@ -142,6 +148,7 @@ impl Index {
             shared,
             sender,
             places,
+            programs,
             worker: Some(
                 thread::Builder::new()
                     .name("index".into())
@@ -299,7 +306,17 @@ impl Index {
         let Some(scopes) = scopes else {
             return Ok(outcome);
         };
-        let matches = query::run(&tree, &query, &known, &scopes, MAX_RESULTS, cancel)?;
+        let programs: Vec<u32> = self
+            .programs
+            .iter()
+            .filter_map(|path| locate(&tree, path))
+            .collect();
+        let limits = Limits {
+            scopes: &scopes,
+            programs: &programs,
+            results: MAX_RESULTS,
+        };
+        let matches = query::run(&tree, &query, &known, &limits, cancel)?;
         outcome.total = matches.total;
         outcome.tool_files = matches.tool_files;
         outcome.similar = matches.similar;

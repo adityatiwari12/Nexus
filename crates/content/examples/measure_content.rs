@@ -33,6 +33,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let index = Arc::new(Index::open(Options {
         data: data.path().to_owned(),
         skipped: Vec::new(),
+        programs: Vec::new(),
         places: Vec::new(),
     })?);
     index.change(Change::Include(PathBuf::from(folder)))?;

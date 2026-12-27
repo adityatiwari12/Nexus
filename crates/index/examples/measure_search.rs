@@ -96,6 +96,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         Index::open(Options {
             data: data.to_owned(),
             skipped: Vec::new(),
+            programs: Vec::new(),
             places: Vec::new(),
         })
     };

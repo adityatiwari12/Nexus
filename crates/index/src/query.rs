@@ -51,6 +51,15 @@ enum ToolFiles {
 /// matches by text, how well the text matches.
 type Hit = (u8, Reverse<i64>, u32);
 
+/// Where to search, and how much to return.
+pub struct Limits<'a> {
+    /// The item must be inside every one of these folders.
+    pub scopes: &'a [u32],
+    /// Folders that programs are installed in.
+    pub programs: &'a [u32],
+    pub results: usize,
+}
+
 struct Search<'a> {
     tree: &'a Tree,
     query: &'a Query,
@@ -68,6 +77,7 @@ struct Search<'a> {
     /// The files known to be from each source of the query.
     from: &'a [HashSet<FileKey>],
     tool_files: ToolFiles,
+    programs: &'a [u32],
 }
 
 /// Remembers answers that depend only on the folder an item is in.
@@ -91,7 +101,7 @@ fn in_period(range: &Range<i64>, time: i64) -> bool {
 }
 
 /// Whether this item itself, wherever it is, belongs to a program.
-fn is_tool(tree: &Tree, slot: u32, record: &Record) -> bool {
+fn is_tool(tree: &Tree, programs: &[u32], slot: u32, record: &Record) -> bool {
     // Roots were chosen by the user.
     if record.parent == NONE {
         return false;
@@ -99,6 +109,7 @@ fn is_tool(tree: &Tree, slot: u32, record: &Record) -> bool {
     let directory = record.is_directory();
     let name = tree.lower_name(record);
     is_tool_name(name, directory)
+        || (directory && programs.contains(&slot))
         // People use this name too. Cargo leaves a tag in its folders.
         || (directory
             && name == "target"
@@ -109,10 +120,10 @@ fn is_tool(tree: &Tree, slot: u32, record: &Record) -> bool {
 }
 
 /// Whether the folder or one that it is in belongs to a program.
-fn is_in_tool(tree: &Tree, folder: u32) -> bool {
+fn is_in_tool(tree: &Tree, programs: &[u32], folder: u32) -> bool {
     let mut current = folder;
     while let Some(record) = tree.get(current) {
-        if is_tool(tree, current, record) {
+        if is_tool(tree, programs, current, record) {
             return true;
         }
         current = record.parent;
@@ -219,8 +230,8 @@ impl Search<'_> {
         *folders
             .tool
             .entry(record.parent)
-            .or_insert_with(|| is_in_tool(self.tree, record.parent))
-            || is_tool(self.tree, slot, record)
+            .or_insert_with(|| is_in_tool(self.tree, self.programs, record.parent))
+            || is_tool(self.tree, self.programs, slot, record)
     }
 
     /// The matches, and how many more belong to programs.
@@ -285,15 +296,19 @@ impl Search<'_> {
     }
 }
 
-/// Compares every record with the query and keeps the `limit` best.
+/// Compares every record with the query and keeps the best.
 pub fn run(
     tree: &Tree,
     query: &Query,
     known: &Known,
-    scopes: &[u32],
-    limit: usize,
+    limits: &Limits,
     cancel: &CancelFlag,
 ) -> Result<Matches, NexusError> {
+    let &Limits {
+        scopes,
+        programs,
+        results: limit,
+    } = limits;
     if query.is_empty() {
         return Ok(Matches::default());
     }
@@ -306,13 +321,18 @@ pub fn run(
         endings: query.extensions.iter().map(|e| format!(".{e}")).collect(),
         scopes,
         similar: false,
-        tool_files: if query.tool_files || scopes.iter().any(|&scope| is_in_tool(tree, scope)) {
+        tool_files: if query.tool_files
+            || scopes
+                .iter()
+                .any(|&scope| is_in_tool(tree, programs, scope))
+        {
             ToolFiles::Listed
         } else if query.terms.is_empty() {
             ToolFiles::Counted
         } else {
             ToolFiles::Last
         },
+        programs,
         from: &known.sources,
         texts: known
             .texts

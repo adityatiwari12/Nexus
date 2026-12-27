@@ -48,6 +48,7 @@ impl Fixture {
         let options = Options {
             data: self.dir.path().join("data"),
             skipped: vec![self.dir.path().join("files").join("skipped")],
+            programs: vec![self.dir.path().join("files").join("Installed")],
             places: Vec::new(),
         };
         self.index = Some(Index::open(options).unwrap());
@@ -403,6 +404,24 @@ fn tool_files_are_hidden_without_a_name_and_come_last_with_one() {
 }
 
 #[test]
+fn installed_programs_are_tool_files_only_in_their_own_place() {
+    let fixture = Fixture::started(&[
+        "installed/Updater/updater.log",
+        "mine/installed/diary.log",
+        "work.log",
+    ]);
+    let outcome = fixture.search(".log");
+    assert_eq!((outcome.total, outcome.tool_files), (2, 1));
+    assert_eq!(fixture.found("updater.log").len(), 1);
+    let inside = fixture.path("installed");
+    let inside = fixture
+        .index()
+        .search(".log", Some(&inside), &CancelFlag::default())
+        .unwrap();
+    assert_eq!((inside.total, inside.tool_files), (1, 0));
+}
+
+#[test]
 fn searches_inside_a_tool_folder_show_everything_in_it() {
     let fixture = Fixture::started(&[".profile/sub/a.txt", ".profile/.cache/b.txt", "c.txt"]);
     let search = |scope: &str| {
@@ -462,6 +481,7 @@ fn a_second_copy_searches_without_touching_the_saved_index() {
     let second = Index::open(Options {
         data: fixture.dir.path().join("data"),
         skipped: Vec::new(),
+        programs: Vec::new(),
         places: Vec::new(),
     })
     .unwrap();

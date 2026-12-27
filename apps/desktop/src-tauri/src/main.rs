@@ -52,6 +52,13 @@ fn search_options(data: PathBuf) -> Options {
             .into_iter()
             .map(PathBuf::from)
             .collect(),
+        programs: ["ProgramFiles", "ProgramFiles(x86)", "ProgramData"]
+            .into_iter()
+            .filter_map(std::env::var_os)
+            .map(PathBuf::from)
+            // Services without a user of their own keep their files here.
+            .chain(std::env::var_os("PUBLIC").map(|public| PathBuf::from(public).join("Roaming")))
+            .collect(),
         places: places
             .map(|folder| Place {
                 name: folder.kind.name().to_owned(),

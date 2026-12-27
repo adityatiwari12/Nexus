@@ -10,7 +10,8 @@
 
 ### Changed
 
-- Searches without a name, such as `images from last week`, leave out tool files and say how many: names that start with a dot, and what is in folders such as `node_modules`. **Show**, or the words `including tool files`, lists them. Searches with a name list them after your own files
+- Searches without a name, such as `images from last week`, leave out tool files and say how many: names that start with a dot, and what is in folders such as `Program Files` and `node_modules`. **Show**, or the words `including tool files`, lists them. Searches with a name list them after your own files
+- **Recently changed** on Home lists only documents, pictures, videos, music, archives and installers, and few from the same folder. `my files` finds the same in a search
 
 ### Fixed
 

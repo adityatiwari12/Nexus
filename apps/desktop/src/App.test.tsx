@@ -134,6 +134,25 @@ describe("App", () => {
     );
   });
 
+  it("does not let one folder fill the recent files", async () => {
+    const burst = Array.from({ length: 20 }, (_, i) =>
+      makeEntry(i, { name: `photo ${String(i)}.jpg`, folder: "D:\\Trip" }),
+    );
+    const others = ["plan.docx", "budget.xlsx"].map((name, i) =>
+      makeEntry(50 + i, { name, folder: `D:\\Work ${String(i)}` }),
+    );
+    api.found = { entries: [...burst, ...others] };
+    render(<App api={api} host={host} />);
+    const recent = await screen.findByRole("region", { name: "Recently changed" });
+    const names = within(recent).getAllByRole("listitem").map((item) => item.textContent);
+    expect(names).toHaveLength(8);
+    expect(names.slice(-2)).toEqual([
+      expect.stringContaining("plan.docx"),
+      expect.stringContaining("budget.xlsx"),
+    ]);
+    expect(api.searches[0]?.text).toBe("my files from last 30 days");
+  });
+
   it("shows what changed last on Home, and opens it", async () => {
     api.found = { entries: [makeEntry(3, { name: "plan.docx", folder: "D:\\Work" })] };
     const user = userEvent.setup();

@@ -116,6 +116,7 @@ An original modular workspace with a restrained, airy feel.
 
 - Heading “Home”, prominent search with placeholder “PDFs from last week” and Ctrl+K hint.
 - Quick access as a compact grid of borderless rows: icon, name and path. Not cards. Counts appear only once they are real; show indexing state for partial counts.
+- Recent files answer “where is what I just worked on?”: only documents, pictures, media, archives and installers, never what programs write for themselves, and few from the same folder.
 - Recent files: max 8 rows with name/time/source if known; View all opens Recent.
 - Sources: ChatGPT, WhatsApp, browser, Other, Unknown, only where applicable. Clicking opens a filtered collection.
 - Downloads activity: completed actions, pending review and Undo if available.
