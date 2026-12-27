@@ -134,7 +134,7 @@ An original modular workspace with a restrained, airy feel.
 - Ctrl/Shift multi-select, range selection, Ctrl+A. Selection keyed by entry identity, not row index.
 - Double-click or Enter opens file through system default app; folders navigate. Space = Quick Look.
 - Right click: Open, Open with, Reveal location, Cut/Copy/Paste, Rename, Delete, Properties; native shell extensions through a tested Windows integration, not unsafe bespoke loading.
-- Split view (Ctrl+\): two sides in one tab, each with its own path and history. An accent line marks the active one; F6 goes to the other. While files are dragged, the target is outlined and the pointer says copy or move.
+- Split view (Ctrl+\): two sides in one tab, each with its own path and history. An accent line marks the active one; F6 goes to the other. While files are dragged, a card next to the pointer names them and says “Move to …”, “Copy to …” or “Drop on a folder”. The dragged items fade, the target is outlined and filled, and it lights up briefly when it takes the files. Files held over a tab open it.
 - Keep real directory mode distinct from search, saved query and smart folder modes.
 
 ### Search

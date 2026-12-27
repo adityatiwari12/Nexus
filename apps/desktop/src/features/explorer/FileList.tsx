@@ -12,6 +12,7 @@ import {
 import { ContextMenu } from "../../components/menu";
 import { toNexusError } from "../../ipc/client";
 import type { Entry, Selection } from "../../ipc/types";
+import { categoryOf } from "../../lib/format";
 import {
   useApi,
   useExplorer,
@@ -19,6 +20,7 @@ import {
   useOperations,
   useTabs,
 } from "../../state/context";
+import { useDrag } from "../../state/drag";
 import {
   entryAt,
   type Layout,
@@ -84,6 +86,7 @@ function Files({ folder, mode }: { folder: ReadyFolder; mode: ViewMode }) {
   const renamingId = useExplorer((s) => s.renamingId);
   const shell = useShellAction();
   const cut = useOperations((s) => (s.cut?.listingId === folder.listingId ? s.cut.ids : null));
+  const dragged = useDrag((s) => (s.own?.listingId === folder.listingId ? s.own.ids : null));
   const scroller = useRef<HTMLDivElement>(null);
   const listId = useId();
   const rowId = (index: number) => `${listId}-${index}`;
@@ -108,7 +111,7 @@ function Files({ folder, mode }: { folder: ReadyFolder; mode: ViewMode }) {
   /** Where a range selected with Shift begins. */
   const anchor = useRef(restored.active);
   /** The held button, and what a click does once it is not a drag. */
-  const press = useRef<{ x: number; y: number; finish: () => void } | null>(null);
+  const press = useRef<{ x: number; y: number; entry: Entry; finish: () => void } | null>(null);
   const [activeView, setActiveView] = useState(view);
 
   // Row positions change with the view, so the keyboard cursor starts over.
@@ -242,7 +245,7 @@ function Files({ folder, mode }: { folder: ReadyFolder; mode: ViewMode }) {
     setActive(index);
     // The menu applies to the whole selection when it opens on part of it.
     if (event.button === 2 && selection.has(entry.id)) return;
-    const at = { x: event.clientX, y: event.clientY };
+    const at = { x: event.clientX, y: event.clientY, entry };
     if (event.button === 0) press.current = { ...at, finish: () => undefined };
     if (event.shiftKey) {
       void selectRange(anchor.current, index, event.ctrlKey);
@@ -269,9 +272,16 @@ function Files({ folder, mode }: { folder: ReadyFolder; mode: ViewMode }) {
     press.current = null;
     const entryIds = [...store.getState().selection];
     if (entryIds.length === 0) return;
-    api.dragEntries({ listingId: folder.listingId, entryIds }).catch((error: unknown) => {
-      store.getState().notify({ message: toNexusError(error).message });
-    });
+    const { listingId } = folder;
+    const { begin, end } = useDrag.getState();
+    const { name } = held.entry;
+    begin({ listingId, ids: new Set(entryIds), name, category: categoryOf(held.entry) });
+    api
+      .dragEntries({ listingId, entryIds })
+      .catch((error: unknown) => {
+        store.getState().notify({ message: toNexusError(error).message });
+      })
+      .finally(end);
   }
 
   /** The Menu key and Shift+F10 open the menu next to the selected row. */
@@ -376,7 +386,7 @@ function Files({ folder, mode }: { folder: ReadyFolder; mode: ViewMode }) {
       entry,
       selected: entry !== undefined && selection.has(entry.id),
       active: index === active,
-      cut: entry !== undefined && (cut?.has(entry.id) ?? false),
+      cut: entry !== undefined && ((cut?.has(entry.id) ?? false) || (dragged?.has(entry.id) ?? false)),
       terms,
       divided: startsGroup(folder, index),
       drop: entry?.kind === "directory" ? pathOf(folder, entry) : undefined,

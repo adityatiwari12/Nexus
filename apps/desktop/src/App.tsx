@@ -1,6 +1,7 @@
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AboutDialog } from "./features/about/AboutDialog";
 import { DownloadsView } from "./features/downloads/DownloadsView";
+import { DragCard } from "./features/explorer/DragCard";
 import { Explorer } from "./features/explorer/Explorer";
 import { findSpot, focusField, focusFileList } from "./features/explorer/focus";
 import { useDrops } from "./features/explorer/useDrops";
@@ -305,7 +306,9 @@ function Shell({ api, host }: { api: NexusApi; host: WindowApi }) {
   useTheme();
   useEngineState();
   useFileOperations();
-  useDrops();
+  const dragCard = useRef<HTMLDivElement>(null);
+  const dragPoint = useRef({ x: 0, y: 0 });
+  useDrops(dragCard, dragPoint);
   useShortcuts(host, editAddress, closeTab, showAbout);
   // Switching sides with the keyboard takes the focus along.
   const lastTab = useRef(tabId);
@@ -372,6 +375,7 @@ function Shell({ api, host }: { api: NexusApi; host: WindowApi }) {
         </div>
       </div>
       <OperationDialogs />
+      <DragCard card={dragCard} at={dragPoint} />
       {showingLocations && (
         <LocationsDialog
           places={places}

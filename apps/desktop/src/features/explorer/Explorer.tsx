@@ -73,7 +73,9 @@ function Content({ folder }: { folder: FolderState }) {
     <ContextMenu
       trigger={
         <div className="min-h-0 flex-1">
-          <Message icon={FolderOpen} title="This folder is empty" />
+          <Message icon={FolderOpen} title="This folder is empty">
+            <p className="mt-1 text-secondary">Drag files here, or paste them.</p>
+          </Message>
         </div>
       }
     >

@@ -13,6 +13,7 @@ import type {
   DownloadsRequest,
   DownloadsStatus,
   CopiesRequest,
+  DragEffect,
   DragEvent,
   DropRequest,
   DuplicatesChange,
@@ -110,8 +111,8 @@ export interface NexusApi {
   dragEntries(selection: Selection): Promise<void>;
   /** Reports files from any program that are dragged over the window. */
   watchDrags(onEvent: (event: DragEvent) => void): Promise<void>;
-  /** Tells Windows which folder is under the pointer. */
-  dragTarget(folder: string | null): Promise<void>;
+  /** Tells Windows which folder is under the pointer, and what a drop does there. */
+  dragTarget(folder: string | null): Promise<DragEffect>;
   dropFiles(request: DropRequest): Promise<number>;
   /** What takes up space in a folder, or in all searchable places. */
   storage(folder: string | null): Promise<StorageReport>;

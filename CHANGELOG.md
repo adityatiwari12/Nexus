@@ -6,6 +6,8 @@
 
 - Quick Look shows the pages of PDF documents, also of scanned ones, instead of their text
 - Quick Look shows TIFF, HEIC and camera images, and a picture of videos
+- Dragging shows what you drag and what letting go does: a card at the pointer says “Move to Photos” or “Copy to Photos”, the dragged items fade and the target folder is marked
+- Tabs open when files are held over them
 - A Quick Look button in the toolbar; Page Down, Page Up, Home and End scroll in it
 
 ## 0.2.0 - 2026-12-27

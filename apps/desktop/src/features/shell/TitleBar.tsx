@@ -45,6 +45,7 @@ function TabButton({ tab, active, onClose }: { tab: Tab; active: boolean; onClos
     <div
       ref={element}
       role="presentation"
+      data-tab={tab.id}
       onMouseDown={(event) => {
         // Middle button would otherwise start autoscroll.
         if (event.button === 1) event.preventDefault();

@@ -1,4 +1,4 @@
-import { fireEvent, act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
@@ -101,11 +101,11 @@ describe("App", () => {
     await openDownloads();
     let under: Element = await screen.findByText("Work");
     document.elementFromPoint = () => under;
-    api.emitDrag({ kind: "over", x: 5, y: 5 });
+    api.emitDrag({ kind: "over", x: 5, y: 5, count: 1, effect: "none" });
     const row = under.closest("[role=row]");
     expect(row?.hasAttribute("data-dropping")).toBe(true);
     under = screen.getByText("file-4.txt");
-    api.emitDrag({ kind: "over", x: 5, y: 50 });
+    api.emitDrag({ kind: "over", x: 5, y: 50, count: 1, effect: "move" });
     expect(row?.hasAttribute("data-dropping")).toBe(false);
     expect(api.dragTargets).toEqual([`${downloads}\\Work`, downloads]);
     under = screen.getByText("Work");
@@ -120,6 +120,60 @@ describe("App", () => {
     under = screen.getByRole("button", { name: "Home" });
     api.emitDrag({ kind: "dropped", x: 5, y: 5, drag: 8 });
     expect(api.changes).toHaveLength(1);
+  });
+
+  it("shows what is dragged and what a drop would do", async () => {
+    const user = await openDownloads();
+    let release: () => void = () => undefined;
+    api.dragGate = new Promise((resolve) => {
+      release = resolve;
+    });
+    const four = await screen.findByText("file-4.txt");
+    await user.click(four);
+    fireEvent.mouseDown(four, { clientX: 10, clientY: 10, button: 0, buttons: 1 });
+    fireEvent.mouseMove(four, { clientX: 30, clientY: 10, buttons: 1 });
+    let under: Element = screen.getByRole("button", { name: "Home" });
+    document.elementFromPoint = () => under;
+    const over = (count: number, effect: "none" | "copy" | "move") => {
+      act(() => {
+        api.emitDrag({ kind: "over", x: 5, y: 5, count, effect });
+      });
+    };
+    over(1, "none");
+    const card = () => document.querySelector("[data-spot=drag]");
+    expect(card()?.textContent).toBe("file-4.txtDrop on a folder");
+    under = screen.getByText("Work");
+    over(1, "none");
+    await waitFor(() => {
+      expect(card()?.textContent).toBe("file-4.txtMove to WorkHold Ctrl to copy");
+    });
+    over(1, "copy");
+    expect(card()?.textContent).toBe("file-4.txtCopy to Work");
+    act(() => {
+      api.emitDrag({ kind: "leave" });
+    });
+    expect(card()).toBeNull();
+    await act(async () => {
+      release();
+      await api.dragGate;
+    });
+    // From another program, only the number is known.
+    over(3, "none");
+    expect(card()?.textContent).toMatch(/^33 items/);
+  });
+
+  it("opens a tab that files are held over", async () => {
+    const user = await openDownloads();
+    await user.keyboard("{Control>}t{/Control}");
+    const [first, second] = screen.getAllByRole("tab");
+    expect(second?.getAttribute("aria-selected")).toBe("true");
+    document.elementFromPoint = () => first ?? null;
+    act(() => {
+      api.emitDrag({ kind: "over", x: 5, y: 5, count: 1, effect: "none" });
+    });
+    await waitFor(() => {
+      expect(screen.getAllByRole("tab")[0]?.getAttribute("aria-selected")).toBe("true");
+    });
   });
 
   it("shows on Home how busy the computer is, and Nexus in it", async () => {

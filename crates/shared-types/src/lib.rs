@@ -31,10 +31,10 @@ pub use listing::{
     PageRequest, PathSegment, SortDirection, SortKey, ViewOptions,
 };
 pub use operation::{
-    ClipboardRequest, ClipboardState, Conflict, ConflictAction, DeleteRequest, DragEvent,
-    DropRequest, EntryIdsRequest, EntryPosition, Failure, ItemDetails, LocateRequest, Operation,
-    OperationEvent, OperationKind, OperationState, PasteRequest, RenameRequest, ResolveRequest,
-    Selection, ShellAction, ShellRequest, TransferRequest, WatchRequest,
+    ClipboardRequest, ClipboardState, Conflict, ConflictAction, DeleteRequest, DragEffect,
+    DragEvent, DropRequest, EntryIdsRequest, EntryPosition, Failure, ItemDetails, LocateRequest,
+    Operation, OperationEvent, OperationKind, OperationState, PasteRequest, RenameRequest,
+    ResolveRequest, Selection, ShellAction, ShellRequest, TransferRequest, WatchRequest,
 };
 pub use places::{KnownFolder, KnownFolderKind, Places, Volume, VolumeKind};
 pub use search::{

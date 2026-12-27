@@ -13,6 +13,7 @@ import type {
   DownloadsRequest,
   DownloadsStatus,
   CopiesRequest,
+  DragEffect,
   DragEvent,
   DropRequest,
   DuplicatesChange,
@@ -472,9 +473,12 @@ export class FakeApi implements NexusApi {
   dragTargets: (string | null)[] = [];
   emitDrag: (event: DragEvent) => void = () => undefined;
 
+  /** When set, drags last until the test releases them. */
+  dragGate: Promise<void> | null = null;
+
   dragEntries(selection: Selection): Promise<void> {
     this.dragged.push(selection);
-    return Promise.resolve();
+    return this.dragGate ?? Promise.resolve();
   }
 
   watchDrags(onEvent: (event: DragEvent) => void): Promise<void> {
@@ -482,9 +486,11 @@ export class FakeApi implements NexusApi {
     return Promise.resolve();
   }
 
-  dragTarget(folder: string | null): Promise<void> {
+  dragEffect: DragEffect = "move";
+
+  dragTarget(folder: string | null): Promise<DragEffect> {
     this.dragTargets.push(folder);
-    return Promise.resolve();
+    return Promise.resolve(folder === null ? "none" : this.dragEffect);
   }
 
   dropFiles = (request: DropRequest) => this.change({ drop: request }, this.nextOperation++);

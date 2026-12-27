@@ -109,6 +109,22 @@
   outline-offset: -2px;
 }
 
+/* A whole list would only flicker. */
+[data-dropping]:not(:has([data-spot="files"])) {
+  background: var(--selected);
+}
+
+/* The folder has the files now. */
+[data-taken]:not(:has([data-spot="files"])) {
+  animation: taken 700ms ease-out;
+}
+
+@keyframes taken {
+  from {
+    background: var(--accent-solid);
+  }
+}
+
 /* Metadata: smaller, with figures that line up in columns. */
 @utility text-meta {
   font-family: var(--font-small);
@@ -162,6 +178,7 @@
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
+    animation-duration: 0s !important;
   }
 }
 

@@ -285,6 +285,16 @@ pub struct WatchRequest {
     pub sequence: u64,
 }
 
+/// What letting go of dragged files would do.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum DragEffect {
+    None,
+    Copy,
+    Move,
+}
+
 /// Files that are dragged over the window, from Nexus or another program.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -294,6 +304,9 @@ pub enum DragEvent {
     Over {
         x: i32,
         y: i32,
+        /// How many files and folders are dragged.
+        count: u32,
+        effect: DragEffect,
     },
     Leave,
     Dropped {

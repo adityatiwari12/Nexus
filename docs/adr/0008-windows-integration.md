@@ -12,6 +12,8 @@ Files have to move between Nexus, its two sides and other programs in the way Wi
 
 **Dragging out** offers the same data object as Explorer, which every program that accepts files understands. Nexus never deletes a file after a drag. A program that moves files does so itself.
 
+**A card follows the pointer** inside the window. It names what is dragged and says what letting go would do; the engine decides that, so the card, the pointer and the result agree. For files from other programs it shows only their number. Outside the window, Windows draws its own picture. The dragged items fade, the folder that would take them is marked, and a tab opens when files are held over it for half a second.
+
 **Copy or move** follows Windows: move on the same drive, copy to another one, Ctrl copies, Shift moves. Everything runs as a normal operation, with the conflict dialog, Activity and undo of [ADR 3](0003-file-operations.md).
 
 **Open folders** are watched with `ReadDirectoryChangesW` and read again after a change. Selection and place stay. Only folders on fixed drives are watched, because a watch on a removable drive would keep it from being ejected, and one on a network drive can block. F5 refreshes the others.
@@ -21,5 +23,4 @@ Files have to move between Nexus, its two sides and other programs in the way Wi
 ## Consequences and limits
 
 - Commands that other programs add to the context menu of Explorer are missing. Show in Explorer is the way to them.
-- Tabs don't open when files are held over them.
 - Automated tests cover the drop target, the data object and every effect. The last step with a real mouse has to be checked by hand, because a hidden desktop has no input.

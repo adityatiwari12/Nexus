@@ -18,12 +18,13 @@ use nexus_platform_win::{FileClipboard, UsageMeter};
 use nexus_shared_types::{
     AssignRequest, ClipboardRequest, ClipboardState, ContentChange, ContentStatus, CopiesRequest,
     DeleteRequest, Diagnostics, DirectoryPage, DownloadRule, DownloadsChange, DownloadsRequest,
-    DownloadsStatus, DragEvent, DropRequest, DuplicatesChange, DuplicatesRequest, DuplicatesStatus,
-    EntryIdsRequest, EntryPosition, EntryRef, ErrorCode, ExcerptsRequest, IndexChange, IndexStatus,
-    ListRequest, LocateRequest, Location, NexusError, OpenRequest, Operation, OperationEvent,
-    PageRequest, PasteRequest, Places, Preview, PreviewPieceRequest, PreviewRequest, RenameRequest,
-    ResolveRequest, RulePreview, SearchPage, SearchRequest, Selection, ShellAction, ShellRequest,
-    StorageReport, SystemUsage, ThumbnailsRequest, TransferRequest, WatchRequest,
+    DownloadsStatus, DragEffect, DragEvent, DropRequest, DuplicatesChange, DuplicatesRequest,
+    DuplicatesStatus, EntryIdsRequest, EntryPosition, EntryRef, ErrorCode, ExcerptsRequest,
+    IndexChange, IndexStatus, ListRequest, LocateRequest, Location, NexusError, OpenRequest,
+    Operation, OperationEvent, PageRequest, PasteRequest, Places, Preview, PreviewPieceRequest,
+    PreviewRequest, RenameRequest, ResolveRequest, RulePreview, SearchPage, SearchRequest,
+    Selection, ShellAction, ShellRequest, StorageReport, SystemUsage, ThumbnailsRequest,
+    TransferRequest, WatchRequest,
 };
 use nexus_thumbnails::{Answer, File as Pictured, Thumbnails, Want};
 use tauri::{
@@ -807,15 +808,15 @@ pub async fn watch_drags(
     }))
 }
 
-/// The folder under the pointer, so that Windows can show what would happen.
+/// The folder under the pointer. Windows and the interface show what a drop
+/// would do there.
 #[tauri::command]
 pub async fn drag_target(
     drops: State<'_, Arc<Drops>>,
     folder: Option<String>,
-) -> Result<(), NexusError> {
+) -> Result<DragEffect, NexusError> {
     let folder = folder.map(|text| nexus_filesystem::parse_user_path(&text));
-    drops.point_at(folder.transpose()?);
-    Ok(())
+    Ok(drops.point_at(folder.transpose()?))
 }
 
 #[tauri::command]

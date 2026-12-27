@@ -8,7 +8,7 @@ use std::{
 use nexus_filesystem::is_same_or_inside;
 use nexus_operations::TransferMode;
 use nexus_platform_win::{DragPoint, DropEffect, DropHandler};
-use nexus_shared_types::{DragEvent, ErrorCode, NexusError};
+use nexus_shared_types::{DragEffect, DragEvent, ErrorCode, NexusError};
 
 type Listener = Box<dyn Fn(DragEvent) + Send>;
 
@@ -52,6 +52,21 @@ fn effect(files: &[PathBuf], folder: &Path, at: DragPoint) -> DropEffect {
     DropEffect::Move
 }
 
+fn shown(effect: DropEffect) -> DragEffect {
+    match effect {
+        DropEffect::None => DragEffect::None,
+        DropEffect::Copy => DragEffect::Copy,
+        DropEffect::Move => DragEffect::Move,
+    }
+}
+
+impl State {
+    fn effect(&self, at: DragPoint) -> DropEffect {
+        let folder = self.folder.as_deref();
+        folder.map_or(DropEffect::None, |to| effect(&self.files, to, at))
+    }
+}
+
 impl Drops {
     fn state(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
@@ -68,9 +83,11 @@ impl Drops {
         state.problem.clone().map_or(Ok(()), Err)
     }
 
-    /// Follows the pointer; the answer is shown to the user as its shape.
-    pub fn point_at(&self, folder: Option<PathBuf>) {
-        self.state().folder = folder;
+    /// Follows the pointer. Returns what a drop would do there.
+    pub fn point_at(&self, folder: Option<PathBuf>) -> DragEffect {
+        let mut state = self.state();
+        state.folder = folder;
+        shown(state.last.map_or(DropEffect::None, |at| state.effect(at)))
     }
 
     /// The files of a drag and how to transfer them to a folder.
@@ -93,18 +110,25 @@ impl Drops {
         Ok((state.files.clone(), mode))
     }
 
-    fn follow(&self, point: DragPoint, event: DragEvent) -> DropEffect {
+    /// `drag` is set when the user let go.
+    fn follow(&self, point: DragPoint, drag: Option<u32>) -> DropEffect {
         let mut state = self.state();
         let moved = state.last.replace(point) != Some(point);
-        let effect = state
-            .folder
-            .as_deref()
-            .map_or(DropEffect::None, |to| effect(&state.files, to, point));
+        let effect = state.effect(point);
+        let DragPoint { x, y, .. } = point;
         // Windows repeats itself while the pointer rests.
-        if (moved || !matches!(event, DragEvent::Over { .. }))
+        if (moved || drag.is_some())
             && let Some(listener) = &state.listener
         {
-            listener(event);
+            listener(match drag {
+                Some(drag) => DragEvent::Dropped { x, y, drag },
+                None => DragEvent::Over {
+                    x,
+                    y,
+                    count: u32::try_from(state.files.len()).unwrap_or(u32::MAX),
+                    effect: shown(effect),
+                },
+            });
         }
         effect
     }
@@ -120,8 +144,7 @@ impl DropHandler for Drops {
     }
 
     fn over(&self, point: DragPoint) -> DropEffect {
-        let DragPoint { x, y, .. } = point;
-        self.follow(point, DragEvent::Over { x, y })
+        self.follow(point, None)
     }
 
     fn leave(&self) {
@@ -134,9 +157,8 @@ impl DropHandler for Drops {
     }
 
     fn dropped(&self, point: DragPoint) -> DropEffect {
-        let DragPoint { x, y, .. } = point;
         let drag = self.state().drag;
-        self.follow(point, DragEvent::Dropped { x, y, drag })
+        self.follow(point, Some(drag))
     }
 }
 
@@ -178,6 +200,35 @@ mod tests {
         for inside in [r"C:\a\Sub", r"C:\a\Sub\deep"] {
             assert_eq!(on(inside, control), DropEffect::None);
         }
+    }
+
+    #[test]
+    fn the_interface_hears_what_a_drop_would_do() {
+        let drops = Drops::default();
+        let heard = std::sync::Arc::new(Mutex::new(Vec::new()));
+        let log = std::sync::Arc::clone(&heard);
+        let listener = Box::new(move |event| log.lock().unwrap().push(event));
+        drops.listen(listener).unwrap();
+        let folder = || Some(PathBuf::from(r"C:\b"));
+        assert_eq!(drops.point_at(folder()), DragEffect::None);
+        drops.enter(vec![PathBuf::from(r"C:\a\x.txt")]);
+        drops.over(HERE);
+        assert_eq!(drops.point_at(folder()), DragEffect::Move);
+        // Resting says nothing new, but pressing a key does.
+        drops.over(HERE);
+        let control = DragPoint {
+            control: true,
+            ..HERE
+        };
+        drops.over(control);
+        let over = |effect| DragEvent::Over {
+            x: 0,
+            y: 0,
+            count: 1,
+            effect,
+        };
+        let expected = [over(DragEffect::None), over(DragEffect::Copy)];
+        assert_eq!(*heard.lock().unwrap(), expected);
     }
 
     #[test]
