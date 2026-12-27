@@ -1,6 +1,6 @@
 # Known issues and limits
 
-For version 0.2.0. Nexus is young: keep backups of files that matter.
+For version 0.3.0. Nexus is young: keep backups of files that matter.
 
 ## Installing
 
