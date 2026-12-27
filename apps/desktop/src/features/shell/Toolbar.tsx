@@ -6,6 +6,7 @@ import {
   ClipboardPaste,
   Columns2,
   Copy,
+  Eye,
   FolderPlus,
   ListFilter,
   PanelLeft,
@@ -216,9 +217,19 @@ function FileCommands() {
   const copy = useOperations((s) => s.copy);
   const paste = useOperations((s) => s.paste);
   const remove = useOperations((s) => s.remove);
+  const setPreviewing = useExplorer((s) => s.setPreviewing);
   const none = count === 0;
   return (
     <div className="mr-2 flex shrink-0 items-center gap-0.5 @max-[760px]:hidden">
+      <IconButton
+        icon={Eye}
+        label="Quick look"
+        shortcut="Space"
+        disabled={only === undefined}
+        onClick={() => {
+          setPreviewing(true);
+        }}
+      />
       {inFolder && (
         <IconButton
           icon={FolderPlus}

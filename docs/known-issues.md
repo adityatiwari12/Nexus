@@ -53,7 +53,10 @@ For version 0.2.0. Nexus is young: keep backups of files that matter.
 
 ## Quick Look
 
-- PDF and Office documents show their text, not their layout.
+- Text in PDF pages can't be selected, and screen readers hear only the number of a page.
+- Office documents show their text, not their layout.
+- Videos show one picture and don't play.
+- HEIC and some camera files need an extension from the Microsoft Store.
 
 ## Accessibility
 

@@ -88,7 +88,8 @@ function Files({ folder, mode }: { folder: ReadyFolder; mode: ViewMode }) {
   const listId = useId();
   const rowId = (index: number) => `${listId}-${index}`;
   const [menuEntry, setMenuEntry] = useState<Entry | null>(null);
-  const [previewing, setPreviewing] = useState(false);
+  const previewing = useExplorer((s) => s.previewing);
+  const setPreviewing = useExplorer((s) => s.setPreviewing);
   const [sourcing, setSourcing] = useState<{ selection: Selection; initial: string } | null>(null);
   // Returning to a tab restores its place in the list.
   const [restored] = useState(() => {

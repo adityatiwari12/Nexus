@@ -31,6 +31,21 @@ vi.stubGlobal(
   },
 );
 
+// Everything is visible, as far as jsdom knows.
+vi.stubGlobal(
+  "IntersectionObserver",
+  class {
+    private tell: (changes: { isIntersecting: boolean }[]) => void;
+    constructor(tell: (changes: { isIntersecting: boolean }[]) => void) {
+      this.tell = tell;
+    }
+    observe = () => {
+      this.tell([{ isIntersecting: true }]);
+    };
+    disconnect = () => undefined;
+  },
+);
+
 vi.stubGlobal("matchMedia", () => ({
   matches: false,
   addEventListener: () => undefined,

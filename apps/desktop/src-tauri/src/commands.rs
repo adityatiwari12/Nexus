@@ -21,9 +21,9 @@ use nexus_shared_types::{
     DownloadsStatus, DragEvent, DropRequest, DuplicatesChange, DuplicatesRequest, DuplicatesStatus,
     EntryIdsRequest, EntryPosition, EntryRef, ErrorCode, ExcerptsRequest, IndexChange, IndexStatus,
     ListRequest, LocateRequest, Location, NexusError, OpenRequest, Operation, OperationEvent,
-    PageRequest, PasteRequest, Places, Preview, PreviewRequest, RenameRequest, ResolveRequest,
-    RulePreview, SearchPage, SearchRequest, Selection, ShellAction, ShellRequest, StorageReport,
-    SystemUsage, ThumbnailsRequest, TransferRequest, WatchRequest,
+    PageRequest, PasteRequest, Places, Preview, PreviewPieceRequest, PreviewRequest, RenameRequest,
+    ResolveRequest, RulePreview, SearchPage, SearchRequest, Selection, ShellAction, ShellRequest,
+    StorageReport, SystemUsage, ThumbnailsRequest, TransferRequest, WatchRequest,
 };
 use nexus_thumbnails::{Answer, File as Pictured, Thumbnails, Want};
 use tauri::{
@@ -622,6 +622,33 @@ pub async fn preview_image(
     blocking(move || {
         let bytes = previews.image(&preview_path(&engine, request.entry)?)?;
         Ok(Response::new(bytes))
+    })
+    .await
+}
+
+/// A picture in the document that [`preview`] described.
+#[tauri::command]
+pub async fn preview_piece(
+    engine: Engine<'_>,
+    previews: State<'_, Arc<Previews>>,
+    request: PreviewPieceRequest,
+) -> Result<Response, NexusError> {
+    let (engine, previews) = (Arc::clone(&engine), Arc::clone(&previews));
+    blocking(move || {
+        let path = preview_path(&engine, request.entry)?;
+        let bytes = previews.piece(&path, request.index, request.width)?;
+        Ok(Response::new(bytes))
+    })
+    .await
+}
+
+/// Ends the process that keeps a document open.
+#[tauri::command]
+pub async fn close_preview(previews: State<'_, Arc<Previews>>) -> Result<(), NexusError> {
+    let previews = Arc::clone(&previews);
+    blocking(move || {
+        previews.close();
+        Ok(())
     })
     .await
 }

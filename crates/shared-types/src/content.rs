@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::EntryRef;
+use crate::{DocumentLayout, EntryRef};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
@@ -94,8 +94,19 @@ pub struct ThumbnailsRequest {
     pub pixels: u32,
 }
 
-/// What Quick Look shows of a file.
+/// A part of a [`Preview::Document`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[ts(export)]
+pub struct PreviewPieceRequest {
+    pub entry: EntryRef,
+    pub index: u32,
+    /// How wide it is on the screen, in physical pixels.
+    pub width: u32,
+}
+
+/// What Quick Look shows of a file.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 #[ts(export)]
 pub enum Preview {
@@ -111,6 +122,14 @@ pub enum Preview {
         #[serde(rename = "type")]
         #[ts(rename = "type")]
         media_type: String,
+        /// One picture of a video.
+        still: bool,
+    },
+    /// A document as it looks. Its pictures are fetched one by one.
+    Document {
+        layout: DocumentLayout,
+        /// Only the beginning is shown.
+        truncated: bool,
     },
     /// Why there is nothing to show.
     None { reason: String },

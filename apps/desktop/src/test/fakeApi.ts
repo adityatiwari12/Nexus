@@ -33,6 +33,7 @@ import type {
   PasteRequest,
   Places,
   Preview,
+  PreviewPieceRequest,
   PreviewRequest,
   RenameRequest,
   ResolveRequest,
@@ -326,6 +327,19 @@ export class FakeApi implements NexusApi {
   }
 
   previewImage = () => Promise.resolve(new ArrayBuffer(4));
+
+  pieces: number[] = [];
+  previewsClosed = 0;
+
+  previewPiece({ index }: PreviewPieceRequest): Promise<ArrayBuffer> {
+    this.pieces.push(index);
+    return Promise.resolve(new ArrayBuffer(4));
+  }
+
+  closePreview(): Promise<void> {
+    this.previewsClosed += 1;
+    return Promise.resolve();
+  }
 
   downloadsStatus: DownloadsStatus = {
     enabled: false,

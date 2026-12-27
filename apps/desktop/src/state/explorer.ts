@@ -93,6 +93,8 @@ export interface ExplorerState {
   selection: ReadonlySet<number>;
   /** The entry whose name is being edited. */
   renamingId: number | null;
+  /** Quick Look is open. */
+  previewing: boolean;
   notice: Notice | null;
   /** Where the list was left. Written while scrolling, so it is not reactive. */
   readonly viewport: Viewport;
@@ -126,6 +128,7 @@ export interface ExplorerState {
   /** Selects the rows between two positions, whether or not they are loaded. */
   selectRange: (from: number, to: number, keep?: boolean) => Promise<void>;
   startRename: (id: number | null) => void;
+  setPreviewing: (previewing: boolean) => void;
   notify: (notice: Notice) => void;
   dismissNotice: () => void;
   /** Stops outstanding work when the tab closes. */
@@ -548,6 +551,7 @@ export function createExplorerStore(api: NexusApi): ExplorerStore {
       view: { sort: "name", direction: "ascending", showHidden: false, filter: "" },
       selection: new Set<number>(),
       renamingId: null,
+      previewing: false,
       notice: null,
       viewport: { listingId: null, scrollTop: 0, active: 0, firstRow: 0, reveal: false, mode: null, visible: [0, 0] },
 
@@ -669,6 +673,9 @@ export function createExplorerStore(api: NexusApi): ExplorerStore {
       },
       startRename: (renamingId) => {
         set({ renamingId });
+      },
+      setPreviewing: (previewing) => {
+        set({ previewing });
       },
       notify: (notice) => {
         set({ notice });

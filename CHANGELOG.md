@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Quick Look shows the pages of PDF documents, also of scanned ones, instead of their text
+- Quick Look shows TIFF, HEIC and camera images, and a picture of videos
+- A Quick Look button in the toolbar; Page Down, Page Up, Home and End scroll in it
+
 ## 0.2.0 - 2026-12-27
 
 ### Added

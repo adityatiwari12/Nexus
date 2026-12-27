@@ -94,13 +94,13 @@ fn send_request(
     pipe.flush()
 }
 
-fn number(pipe: &mut impl Read) -> io::Result<u32> {
+pub fn number(pipe: &mut impl Read) -> io::Result<u32> {
     let mut bytes = [0; 4];
     pipe.read_exact(&mut bytes)?;
     Ok(u32::from_le_bytes(bytes))
 }
 
-fn block(pipe: &mut impl Read, length: u32, limit: u64) -> io::Result<Vec<u8>> {
+pub fn block(pipe: &mut impl Read, length: u32, limit: u64) -> io::Result<Vec<u8>> {
     if u64::from(length) > limit {
         return Err(io::ErrorKind::InvalidData.into());
     }
@@ -120,10 +120,24 @@ fn receive_answer(pipe: &mut ChildStdout) -> io::Result<Answer> {
             text: String::from_utf8(text).map_err(|_| io::ErrorKind::InvalidData)?,
             truncated: head[1] != 0,
         }),
-        ENCRYPTED => Err(Failure::Encrypted),
-        LIMIT_REACHED => Err(Failure::LimitReached),
-        _ => Err(Failure::Damaged),
+        code => Err(failure_of(code)),
     })
+}
+
+pub fn failure_of(code: u8) -> Failure {
+    match code {
+        ENCRYPTED => Failure::Encrypted,
+        LIMIT_REACHED => Failure::LimitReached,
+        _ => Failure::Damaged,
+    }
+}
+
+pub fn failure_code(failure: Failure) -> u8 {
+    match failure {
+        Failure::Encrypted => ENCRYPTED,
+        Failure::LimitReached => LIMIT_REACHED,
+        Failure::Damaged | Failure::Unavailable => DAMAGED,
+    }
 }
 
 /// The other end: answers until the pipe closes. Gives up what it does not
@@ -151,9 +165,7 @@ pub fn serve() -> io::Result<()> {
         };
         let (status, truncated, text) = match answer {
             Ok(done) => (DONE, done.truncated, done.text),
-            Err(Failure::Encrypted) => (ENCRYPTED, false, String::new()),
-            Err(Failure::LimitReached) => (LIMIT_REACHED, false, String::new()),
-            Err(_) => (DAMAGED, false, String::new()),
+            Err(failure) => (failure_code(failure), false, String::new()),
         };
         output.write_all(&[status, truncated.into()])?;
         output.write_all(&(text.len() as u32).to_le_bytes())?;

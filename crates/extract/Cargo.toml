@@ -11,8 +11,11 @@ publish.workspace = true
 [target.'cfg(windows)'.dependencies]
 encoding_rs = "0.8.44"
 nexus-platform-win.workspace = true
+nexus-shared-types.workspace = true
 pdf-extract = "0.12.1"
 quick-xml = "0.42.0"
+serde.workspace = true
+serde_json.workspace = true
 zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [dev-dependencies]

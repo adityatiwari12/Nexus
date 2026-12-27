@@ -8,8 +8,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-use nexus_extract::{Extractor, Failure, Format, MAX_FILE};
+use nexus_extract::{Extractor, Failure, Format, MAX_FILE, Viewer};
 use nexus_platform_win::{ProcessLimits, prepare_command};
+use nexus_shared_types::{DocumentLayout, PageSize};
 
 fn extractor(argument: &'static str, seconds: u64) -> Extractor {
     let program = PathBuf::from(env!("CARGO_BIN_EXE_extract-text"));
@@ -125,4 +126,54 @@ fn the_process_cannot_write_files_start_programs_or_take_much_memory() {
     // Could write before, was restricted, and then nothing worked any more.
     assert_eq!(answer.trim(), "true true false false false");
     assert_eq!(std::fs::read_to_string(file).unwrap(), "before");
+}
+
+fn viewer() -> Viewer {
+    let program = PathBuf::from(env!("CARGO_BIN_EXE_extract-text"));
+    Viewer::new(program, "--view-document", Duration::from_secs(20))
+}
+
+/// Width and height of a PNG file.
+fn png_size(file: &[u8]) -> [u32; 2] {
+    assert_eq!(&file[..8], b"\x89PNG\r\n\x1a\n");
+    [16, 20].map(|at| {
+        let bytes = &file[at..at + 4];
+        bytes
+            .iter()
+            .fold(0, |sum, &byte| sum << 8 | u32::from(byte))
+    })
+}
+
+#[test]
+fn pdf_pages_are_drawn_as_pictures() {
+    let mut viewer = viewer();
+    let shown = viewer.open(Format::Pdf, &pdf("Quarterly budget")).unwrap();
+    // US Letter: 8.5 by 11 inches.
+    let letter = PageSize {
+        width: 816.0,
+        height: 1056.0,
+    };
+    let pages = vec![letter];
+    assert_eq!(shown.layout, DocumentLayout::Pages { pages });
+    let drawn = viewer.piece(0, 612).unwrap();
+    assert_eq!(png_size(&drawn), [612, 792]);
+    let blank = viewer
+        .open(Format::Pdf, &pdf(""))
+        .and_then(|_| viewer.piece(0, 612));
+    assert_ne!(blank.unwrap(), drawn);
+    assert_eq!(viewer.piece(1, 612), Err(Failure::Damaged));
+}
+
+#[test]
+fn a_damaged_pdf_leaves_nothing_open() {
+    let mut viewer = viewer();
+    viewer.open(Format::Pdf, &pdf("x")).unwrap();
+    let nonsense = viewer.open(Format::Pdf, b"%PDF-1.4 nonsense");
+    assert_eq!(nonsense, Err(Failure::Damaged));
+    let protected = viewer.open(Format::Pdf, b"%PDF-1.4 trailer<</Encrypt 9 0 R>>");
+    assert_eq!(protected, Err(Failure::Encrypted));
+    assert_eq!(viewer.piece(0, 100), Err(Failure::Damaged));
+    assert!(viewer.open(Format::Pdf, &pdf("y")).is_ok());
+    viewer.close();
+    assert_eq!(viewer.piece(0, 100), Err(Failure::Unavailable));
 }

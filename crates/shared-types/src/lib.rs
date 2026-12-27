@@ -5,6 +5,7 @@
 
 mod content;
 mod diagnostics;
+mod document;
 mod downloads;
 mod error;
 mod listing;
@@ -15,10 +16,11 @@ mod storage;
 mod usage;
 
 pub use content::{
-    ContentChange, ContentState, ContentStatus, ExcerptsRequest, Preview, PreviewRequest,
-    ThumbnailsRequest, UnreadCounts,
+    ContentChange, ContentState, ContentStatus, ExcerptsRequest, Preview, PreviewPieceRequest,
+    PreviewRequest, ThumbnailsRequest, UnreadCounts,
 };
 pub use diagnostics::{DataPart, Diagnostics};
+pub use document::{DocumentLayout, PageSize};
 pub use downloads::{
     AssignRequest, BrowserLink, Confidence, DownloadRule, DownloadsChange, DownloadsRequest,
     DownloadsStatus, FileSource, FileType, Proposal, RuleMode, RulePreview, SourceCount,

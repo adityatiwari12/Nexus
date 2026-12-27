@@ -527,6 +527,31 @@ describe("App", () => {
     expect(api.opened).toEqual([]);
   });
 
+  it("shows the pages of a document in Quick Look, and lets go of it afterwards", async () => {
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:x", revokeObjectURL: vi.fn() }));
+    const page = { width: 816, height: 1056 };
+    api.previews.set(2, {
+      kind: "document",
+      layout: { kind: "pages", pages: [page, page] },
+      truncated: false,
+    });
+    const user = await openDownloads();
+    await user.click(await screen.findByText("file-2.txt"));
+    await user.click(screen.getByRole("button", { name: "Quick look" }));
+    const dialog = await screen.findByRole("dialog", { name: "file-2.txt" });
+    expect(await within(dialog).findByRole("img", { name: "Page 1 of 2" })).toBeTruthy();
+    expect(await within(dialog).findByRole("img", { name: "Page 2 of 2" })).toBeTruthy();
+    expect(api.pieces.toSorted()).toEqual([0, 1]);
+    const scrolled = vi.spyOn(Element.prototype, "scrollTo");
+    await user.keyboard("{PageDown}");
+    expect(scrolled).toHaveBeenCalled();
+    expect(api.previewsClosed).toBe(0);
+    await user.keyboard("{Escape} ");
+    fireEvent(dialog, new Event("cancel", { cancelable: true }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(api.previewsClosed).toBe(1);
+  });
+
   it("opens the file that Quick Look shows with Enter", async () => {
     const user = await openDownloads();
     await user.click(await screen.findByText("file-2.txt"));

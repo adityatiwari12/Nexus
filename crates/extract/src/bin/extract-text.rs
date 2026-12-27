@@ -7,6 +7,9 @@ fn main() {
         Some("--extract-text") => {
             let _ = nexus_extract::serve();
         }
+        Some("--view-document") => {
+            let _ = nexus_extract::serve_views();
+        }
         // Never answers, like a parser that hangs.
         Some("--hang") => std::thread::sleep(std::time::Duration::from_secs(60)),
         // Tries what a document that takes over the process might try.

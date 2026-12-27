@@ -46,7 +46,13 @@ impl Maker {
         }
     }
 
-    pub fn make(&mut self, path: &Path, part: Part) -> Made {
+    /// A large picture of an image or a video, as a JPEG or PNG file.
+    /// `size` is its longest side in pixels.
+    pub fn picture(&mut self, path: &Path, size: u32) -> Option<Vec<u8>> {
+        self.make(path, Part::Image(size.max(1)))
+    }
+
+    pub(crate) fn make(&mut self, path: &Path, part: Part) -> Made {
         let mut running = match self.running.take() {
             Some(running) => running,
             None => {

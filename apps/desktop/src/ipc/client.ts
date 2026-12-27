@@ -33,6 +33,7 @@ import type {
   PasteRequest,
   Places,
   Preview,
+  PreviewPieceRequest,
   PreviewRequest,
   RenameRequest,
   ResolveRequest,
@@ -90,6 +91,10 @@ export interface NexusApi {
   ): Promise<void>;
   preview(request: PreviewRequest): Promise<Preview>;
   previewImage(request: PreviewRequest): Promise<ArrayBuffer>;
+  /** A picture in the document that `preview` described last. */
+  previewPiece(request: PreviewPieceRequest): Promise<ArrayBuffer>;
+  /** Gives back what an open document takes. */
+  closePreview(): Promise<void>;
   /** Like `watchIndex`, for the followed downloads. */
   watchDownloads(onStatus: (status: DownloadsStatus) => void): Promise<void>;
   changeDownloads(change: DownloadsChange): Promise<void>;
@@ -164,6 +169,8 @@ export const tauriApi: NexusApi = {
     }),
   preview: (request) => invoke("preview", { request }),
   previewImage: (request) => invoke("preview_image", { request }),
+  previewPiece: (request) => invoke("preview_piece", { request }),
+  closePreview: () => invoke("close_preview"),
   watchDownloads: (onStatus) => invoke("watch_downloads", { events: new Channel(onStatus) }),
   changeDownloads: (change) => invoke("change_downloads", { change }),
   listDownloads: (request) => invoke("list_downloads", { request }),

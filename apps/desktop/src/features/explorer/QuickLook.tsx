@@ -5,14 +5,15 @@ import { toNexusError } from "../../ipc/client";
 import type { Entry, Preview } from "../../ipc/types";
 import { categoryOf, formatDate, formatSize, typeLabel } from "../../lib/format";
 import { useApi } from "../../state/context";
+import { DocumentView } from "./DocumentView";
 
 /** Holding an arrow key passes files without reading each of them. */
 const SETTLE = 100;
 
 type Shown =
   | { kind: "loading" }
-  | { kind: "image"; url: string }
-  | Extract<Preview, { kind: "text" | "none" }>;
+  | { kind: "image"; url: string; still: boolean }
+  | Exclude<Preview, { kind: "image" }>;
 
 /** Known without looking into the file. */
 function reasonAgainst(entry: Entry): string | null {
@@ -39,7 +40,7 @@ function Content({ listingId, entry, delay }: { listingId: number; entry: Entry;
       const bytes = await api.previewImage(request);
       url = URL.createObjectURL(new Blob([bytes], { type: preview.type }));
       if (gone) URL.revokeObjectURL(url);
-      return { kind: "image", url };
+      return { kind: "image", url, still: preview.still };
     };
     const timer = window.setTimeout(() => {
       void load()
@@ -74,14 +75,31 @@ function Content({ listingId, entry, delay }: { listingId: number; entry: Entry;
   }
   if (shown.kind === "image") {
     return (
-      <img
-        src={shown.url}
-        alt={entry.name}
-        draggable={false}
-        onError={() => {
-          setShown({ kind: "none", reason: "Nexus can’t read this image." });
-        }}
-        className="m-auto max-h-full max-w-full object-contain"
+      <figure className="flex min-w-0 flex-1 flex-col">
+        <img
+          src={shown.url}
+          alt={shown.still ? `Picture from ${entry.name}` : entry.name}
+          draggable={false}
+          onError={() => {
+            setShown({ kind: "none", reason: "Nexus can’t read this image." });
+          }}
+          className="m-auto min-h-0 max-w-full object-contain"
+        />
+        {shown.still && (
+          <figcaption className="shrink-0 py-2 text-center text-meta text-secondary">
+            This is one picture from the video. Open it to play it.
+          </figcaption>
+        )}
+      </figure>
+    );
+  }
+  if (shown.kind === "document") {
+    return (
+      <DocumentView
+        listingId={listingId}
+        entry={entry}
+        layout={shown.layout}
+        truncated={shown.truncated}
       />
     );
   }
@@ -93,6 +111,7 @@ function Content({ listingId, entry, delay }: { listingId: number; entry: Entry;
     <div
       role="document"
       aria-label={`Text of ${entry.name}`}
+      data-scroll
       // Lets the keyboard scroll.
       tabIndex={0}
       className="min-w-0 flex-1 overflow-y-auto px-6 py-4"
@@ -119,6 +138,7 @@ interface Props {
 
 /** Shows the selected file without opening it. */
 export function QuickLook({ listingId, entry, onMove, onOpen, onClose }: Props) {
+  const api = useApi();
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [moved, setMoved] = useState(false);
@@ -130,6 +150,29 @@ export function QuickLook({ listingId, entry, onMove, onOpen, onClose }: Props) 
       element?.close();
     };
   }, []);
+  useEffect(
+    () => () => {
+      // Ends by itself with Nexus, if this fails.
+      api.closePreview().catch(() => undefined);
+    },
+    [api],
+  );
+
+  /** The arrow keys go to other files, so these are for long documents. */
+  function scroll(key: string): boolean {
+    const area = dialog.current?.querySelector("[data-scroll]");
+    if (!area) return false;
+    const page = area.clientHeight * 0.9;
+    const top = {
+      PageDown: area.scrollTop + page,
+      PageUp: area.scrollTop - page,
+      Home: 0,
+      End: area.scrollHeight,
+    }[key];
+    if (top === undefined) return false;
+    area.scrollTo({ top });
+    return true;
+  }
 
   function onKeyDown(event: KeyboardEvent) {
     if (event.ctrlKey || event.altKey || event.shiftKey) return;
@@ -141,7 +184,7 @@ export function QuickLook({ listingId, entry, onMove, onOpen, onClose }: Props) 
       if (!event.repeat) onClose();
     } else if (event.key === "Enter" && !onButton) {
       if (entry) onOpen(entry);
-    } else {
+    } else if (!scroll(event.key)) {
       return;
     }
     event.preventDefault();
@@ -170,7 +213,7 @@ export function QuickLook({ listingId, entry, onMove, onOpen, onClose }: Props) 
         // Only the area around the dialog belongs to the dialog itself.
         if (event.target === event.currentTarget) onClose();
       }}
-      className="m-auto h-[min(760px,calc(100vh-64px))] w-[min(960px,calc(100vw-48px))] max-w-none overflow-hidden rounded-panel border border-border-strong bg-raised text-primary shadow-menu outline-none backdrop:bg-scrim"
+      className="m-auto h-[min(1000px,calc(100vh-48px))] w-[min(1080px,calc(100vw-48px))] max-w-none overflow-hidden rounded-panel border border-border-strong bg-raised text-primary shadow-menu outline-none backdrop:bg-scrim"
     >
       <div className="flex h-full flex-col">
         <header className="flex shrink-0 items-center gap-3 border-b border-border py-2.5 pr-2.5 pl-4">

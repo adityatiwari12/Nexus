@@ -37,6 +37,8 @@
     "allow-thumbnails",
     "allow-preview",
     "allow-preview-image",
+    "allow-preview-piece",
+    "allow-close-preview",
     "allow-watch-downloads",
     "allow-change-downloads",
     "allow-list-downloads",

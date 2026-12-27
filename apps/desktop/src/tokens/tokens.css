@@ -41,6 +41,13 @@
   --badge: rgb(0 0 0 / 0.75);
   --badge-text: #ffffff;
 
+  /* Documents in Quick Look: paper is white in both themes, on a desk. */
+  --paper: #ffffff;
+  --paper-text: #1b1b20;
+  --paper-muted: #666671;
+  --desk: #dcdce3;
+  --elevation-paper: 0 1px 4px rgb(20 20 40 / 0.22);
+
   --elevation-menu: 0 8px 24px rgb(20 20 40 / 0.16), 0 1px 3px rgb(20 20 40 / 0.12);
 
   /* File glyphs. The type column always repeats this in words. */
@@ -93,6 +100,9 @@
   --danger: #ff9dad;
 
   --scrim: rgb(0 0 0 / 0.5);
+
+  --desk: #131316;
+  --elevation-paper: 0 1px 5px rgb(0 0 0 / 0.6);
 
   --elevation-menu: 0 10px 28px rgb(0 0 0 / 0.45), 0 1px 3px rgb(0 0 0 / 0.4);
 

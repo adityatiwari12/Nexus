@@ -26,6 +26,10 @@
   --color-danger: var(--danger);
   --color-danger-solid: var(--danger-solid);
   --color-scrim: var(--scrim);
+  --color-paper: var(--paper);
+  --color-paper-text: var(--paper-text);
+  --color-paper-muted: var(--paper-muted);
+  --color-desk: var(--desk);
   --color-badge: var(--badge);
   --color-badge-text: var(--badge-text);
 
@@ -44,6 +48,7 @@
 
   --shadow-*: initial;
   --shadow-menu: var(--elevation-menu);
+  --shadow-paper: var(--elevation-paper);
 }
 
 @layer base {

@@ -33,7 +33,7 @@ Formats: PDF with a text layer, DOCX, XLSX, PPTX with their macro variants, and 
 
 **Reading gives way.** One document at a time, newest first, at background priority, not on battery power and not while indexing is paused. Files stored online are never downloaded.
 
-**Quick Look** uses the same process for text and documents. Images are decoded by WebView2 in its own sandbox, from bytes, never from a path. SVG images are shown as images, so their scripts do not run.
+**Quick Look** uses the same process for text. How documents look is described in [ADR 12](0012-document-previews.md). Images are decoded by WebView2 in its own sandbox, from bytes, never from a path. SVG images are shown as images, so their scripts do not run.
 
 ## Consequences and limits
 

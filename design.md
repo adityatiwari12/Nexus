@@ -171,7 +171,7 @@ Known examples: Downloads/ChatGPT/PDFs/paper.pdf; Downloads/WhatsApp/Images/phot
 
 ### Quick Look and inspector
 
-Quick Look is a dialog over the list, opened with Space or from the menu. Up and Down move the selection behind it, Enter opens the file, and Space or Esc closes it and returns to the list. Text files use a monospaced font; documents use the interface font and say that their layout is missing. A file without a preview gets its icon and the reason. Files stored online are never downloaded for it.
+Quick Look is a dialog over the list, opened with Space or from the menu. Up and Down move the selection behind it, Enter opens the file, and Space or Esc closes it and returns to the list. Text files use a monospaced font; PDF pages appear on white paper in both themes, as wide as printed at most; documents without a layout use the interface font and say so. Page Down, Page Up, Home and End scroll. A file without a preview gets its icon and the reason. Files stored online are never downloaded for it.
 
 Inspector tabs: Preview, Details, Activity. Show exact path with copy, dates, size, category, provenance confidence, tags and genuinely recorded activity. Support images, PDF pages, bounded text/code previews, compatible audio/video; provide Open when unsupported. Use safe, bounded native/isolated handlers; do not execute macros, scripts, HTML or remote content. Large files start with bounded excerpts; do not hydrate cloud placeholders without consent.
 

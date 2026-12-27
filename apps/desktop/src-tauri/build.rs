@@ -31,6 +31,8 @@ const COMMANDS: &[&str] = &[
     "thumbnails",
     "preview",
     "preview_image",
+    "preview_piece",
+    "close_preview",
     "watch_downloads",
     "change_downloads",
     "list_downloads",

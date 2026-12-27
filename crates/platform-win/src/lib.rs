@@ -10,6 +10,7 @@ mod files;
 mod helper;
 mod journal;
 mod known_folders;
+mod pdf;
 mod power;
 mod process;
 mod recycle;
@@ -28,6 +29,7 @@ pub use files::{FileIdentity, copy_file, file_key, identity, rename, set_attribu
 pub use helper::{Helper, NoAnswer};
 pub use journal::{Journal, JournalPosition};
 pub use known_folders::known_folders;
+pub use pdf::PdfPages;
 pub use power::on_battery;
 pub use process::{ProcessLimits, prepare_command, restrict_this_process, take_stdout};
 pub use recycle::{forget_recycled, recycle};

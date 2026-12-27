@@ -23,7 +23,7 @@ use nexus_filesystem::Browser;
 use nexus_index::{Index, Options, Place};
 use nexus_operations::{Operations, WindowsRecycleBin};
 use nexus_thumbnails::Thumbnails;
-use preview::Previews;
+use preview::{Helpers, Previews};
 use tauri::{Manager, WindowEvent};
 
 /// Starts this program as the process that reads documents.
@@ -31,6 +31,9 @@ const EXTRACT_TEXT: &str = "--extract-text";
 
 /// Starts this program as the process that makes thumbnails.
 const MAKE_THUMBNAILS: &str = "--make-thumbnails";
+
+/// Starts this program as the process that draws documents.
+const VIEW_DOCUMENT: &str = "--view-document";
 
 fn thumbnail_options(data: &Path, program: PathBuf) -> nexus_thumbnails::Options {
     nexus_thumbnails::Options {
@@ -72,6 +75,10 @@ fn main() {
     if std::env::args().nth(1).as_deref() == Some(EXTRACT_TEXT) {
         // Its parent notices when it ends early.
         let _ = nexus_extract::serve();
+        return;
+    }
+    if std::env::args().nth(1).as_deref() == Some(VIEW_DOCUMENT) {
+        let _ = nexus_extract::serve_views();
         return;
     }
     if std::env::args().nth(1).as_deref() == Some(MAKE_THUMBNAILS) {
@@ -122,7 +129,12 @@ fn main() {
             let thumbnails = Thumbnails::new(thumbnail_options(&folder, program.clone()));
             app.manage(Arc::new(thumbnails));
             app.manage(Usage::default());
-            app.manage(Arc::new(Previews::new(program.clone(), EXTRACT_TEXT)));
+            let helpers = Helpers {
+                text: EXTRACT_TEXT,
+                view: VIEW_DOCUMENT,
+                picture: MAKE_THUMBNAILS,
+            };
+            app.manage(Arc::new(Previews::new(&program, helpers)));
             let content = Content::open(&folder, Arc::clone(&index), program, EXTRACT_TEXT)?;
             app.manage(Arc::new(content));
             app.manage(index);
@@ -170,6 +182,8 @@ fn main() {
             commands::thumbnails,
             commands::preview,
             commands::preview_image,
+            commands::preview_piece,
+            commands::close_preview,
             commands::watch_downloads,
             commands::change_downloads,
             commands::list_downloads,

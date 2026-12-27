@@ -8,11 +8,11 @@ mod cache;
 mod process;
 mod queue;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use nexus_search::Kind;
 
-pub use process::serve;
+pub use process::{Maker, serve};
 pub use queue::{Answer, Options, Thumbnails, Want};
 
 /// The sizes that are made, by their longest side in pixels. Close to what the
@@ -32,6 +32,23 @@ impl File {
     fn kind(&self) -> Option<Kind> {
         let name = self.path.file_name()?.to_string_lossy().to_lowercase();
         Some(Kind::of_file(&name)).filter(|kind| matches!(kind, Kind::Image | Kind::Video))
+    }
+}
+
+/// What Windows may be able to make a picture of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pictured {
+    Image,
+    Video,
+}
+
+/// Goes by the name alone.
+pub fn pictured(path: &Path) -> Option<Pictured> {
+    let name = path.file_name()?.to_string_lossy().to_lowercase();
+    match Kind::of_file(&name) {
+        Kind::Image => Some(Pictured::Image),
+        Kind::Video => Some(Pictured::Video),
+        _ => None,
     }
 }
 
