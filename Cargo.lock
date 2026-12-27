@@ -2243,7 +2243,7 @@ checksum = "650eef8c711430f1a879fdd01d4745a7deea475becfb90269c06775983bbf086"
 
 [[package]]
 name = "nexus-content"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nexus-extract",
  "nexus-filesystem",
@@ -2258,7 +2258,7 @@ dependencies = [
 
 [[package]]
 name = "nexus-desktop"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nexus-content",
  "nexus-downloads",
@@ -2278,7 +2278,7 @@ dependencies = [
 
 [[package]]
 name = "nexus-downloads"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "jiff",
  "nexus-filesystem",
@@ -2297,7 +2297,7 @@ dependencies = [
 
 [[package]]
 name = "nexus-duplicates"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "blake3",
  "nexus-filesystem",
@@ -2308,7 +2308,7 @@ dependencies = [
 
 [[package]]
 name = "nexus-extract"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "encoding_rs",
  "nexus-platform-win",
@@ -2320,7 +2320,7 @@ dependencies = [
 
 [[package]]
 name = "nexus-filesystem"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nexus-shared-types",
  "tempfile",
@@ -2328,7 +2328,7 @@ dependencies = [
 
 [[package]]
 name = "nexus-index"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "jiff",
  "nexus-filesystem",
@@ -2343,7 +2343,7 @@ dependencies = [
 
 [[package]]
 name = "nexus-operations"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nexus-filesystem",
  "nexus-platform-win",
@@ -2356,7 +2356,7 @@ dependencies = [
 
 [[package]]
 name = "nexus-platform-win"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nexus-shared-types",
  "tempfile",
@@ -2366,7 +2366,7 @@ dependencies = [
 
 [[package]]
 name = "nexus-search"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "jiff",
  "memchr",
@@ -2375,7 +2375,7 @@ dependencies = [
 
 [[package]]
 name = "nexus-shared-types"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -2385,7 +2385,7 @@ dependencies = [
 
 [[package]]
 name = "nexus-thumbnails"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "blake3",
  "nexus-filesystem",
