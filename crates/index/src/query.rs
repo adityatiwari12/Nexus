@@ -101,7 +101,7 @@ fn in_period(range: &Range<i64>, time: i64) -> bool {
 }
 
 /// Whether this item itself, wherever it is, belongs to a program.
-fn is_tool(tree: &Tree, programs: &[u32], slot: u32, record: &Record) -> bool {
+pub fn is_tool(tree: &Tree, programs: &[u32], slot: u32, record: &Record) -> bool {
     // Roots were chosen by the user.
     if record.parent == NONE {
         return false;

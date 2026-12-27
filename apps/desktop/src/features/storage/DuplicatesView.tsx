@@ -136,11 +136,11 @@ export function DuplicatesView() {
   if (!status.running && status.finishedMs === null) {
     return (
       <main className="flex min-h-0 flex-1 flex-col">
-        <Message icon={Copy} title="Find files with the same content">
+        <Message icon={Copy} title="Find copies of documents, images and videos">
           <p className="mt-1 text-secondary">
-            Nexus reads files of the same size in your searchable places and compares them. This can
-            take a while. Files under {formatSize(status.leastBytes)} are left out, and nothing is
-            removed unless you choose it.
+            Nexus compares the content of PDFs, documents, images and videos in your searchable
+            places, not their names. Code, program files and files under{" "}
+            {formatSize(status.leastBytes)} are left out. Nothing is removed unless you choose it.
           </p>
           <button
             type="button"

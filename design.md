@@ -157,7 +157,7 @@ Dynamic filtered views, never physical directories. Same file may appear in seve
 
 ### Storage and duplicates
 
-Storage lists the folders and files that take up the most, largest first, with a bar for their share. A folder opens its own contents. Duplicates starts only when the user asks, shows progress and can be stopped. Copies of one file stand together, and "Select extra copies" leaves one of each. Selecting every copy of a file is possible, but removing them needs a clear confirmation.
+Storage lists the folders and files that take up the most, largest first, with a bar for their share. A folder opens its own contents. Duplicates starts only when the user asks, shows progress and can be stopped. It covers only PDFs, documents, images and videos outside of tool folders, never code or program files. Copies of one file stand together, and "Select extra copies" leaves one of each. Selecting every copy of a file is possible, but removing them needs a clear confirmation.
 
 ### Downloads
 

@@ -48,7 +48,7 @@ For version 0.2.0. Nexus is young: keep backups of files that matter.
 
 ## Storage and duplicates
 
-- Both cover searchable places only. Files below 100 KB are never listed as duplicates, and the list ends at 10,000 files.
+- Both cover searchable places only. Duplicates lists only documents, images and videos of at least 100 KB outside of tool folders, so not music, archives or installers, and the list ends at 10,000 files.
 - A file with several hard links counts once for each name.
 
 ## Quick Look

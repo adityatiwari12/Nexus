@@ -3,15 +3,25 @@
 use std::{cmp::Reverse, collections::HashMap, path::Path};
 
 use nexus_filesystem::{Found, is_cloud_only};
+use nexus_search::Kind;
 use nexus_shared_types::{StorageItem, StorageReport};
 
 use crate::{
     found, locate,
+    query::is_tool,
     tree::{Record, Tree},
 };
 
 /// Nobody reads further, and the rest is counted.
 const MAX_ITEMS: usize = 200;
+/// Documents, pictures and videos. Programs need their copies of code and
+/// libraries where they are, so listing those only invites damage.
+const COMPARED: u16 = Kind::Pdf.bit()
+    | Kind::Text.bit()
+    | Kind::Spreadsheet.bit()
+    | Kind::Presentation.bit()
+    | Kind::Image.bit()
+    | Kind::Video.bit();
 
 #[derive(Clone, Copy, Default)]
 struct Total {
@@ -95,7 +105,12 @@ pub fn report(tree: &Tree, folder: Option<&Path>) -> Option<StorageReport> {
     })
 }
 
-pub fn same_size(tree: &Tree, folder: Option<&Path>, least: u64) -> Option<Vec<Vec<Found>>> {
+pub fn same_size(
+    tree: &Tree,
+    programs: &[u32],
+    folder: Option<&Path>,
+    least: u64,
+) -> Option<Vec<Vec<Found>>> {
     let mut waiting = match folder {
         Some(path) => vec![locate(tree, path)?],
         None => tree.roots(),
@@ -106,8 +121,16 @@ pub fn same_size(tree: &Tree, folder: Option<&Path>, least: u64) -> Option<Vec<V
             continue;
         };
         if record.is_directory() {
-            waiting.extend(tree.children(slot));
-        } else if !record.link && record.size >= least && !is_cloud_only(record.attributes) {
+            // The folder that was asked for counts, whatever it is.
+            waiting.extend(tree.children(slot).filter(|&child| {
+                tree.get(child)
+                    .is_some_and(|record| !is_tool(tree, programs, child, record))
+            }));
+        } else if COMPARED & record.kind.bit() != 0
+            && !record.link
+            && record.size >= least
+            && !is_cloud_only(record.attributes)
+        {
             sizes.entry(record.size).or_default().push(slot);
         }
     }

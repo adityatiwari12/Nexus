@@ -12,9 +12,11 @@ Reading a whole drive to show sizes is slow, and comparing every file with every
 
 **Duplicates** (`crates/duplicates`) runs only when the user starts it, on a thread with low priority, and can be stopped:
 
-1. Files of the same size are grouped, from the index. Files below 100 KB are left out: they are many and take up little.
+1. PDFs, documents, spreadsheets, presentations, images and videos of the same size are grouped, from the index. Files below 100 KB are left out: they are many and take up little.
 2. In each group, 16 KB from the beginning and the end are compared.
 3. Files that are still the same are read completely and compared by their BLAKE3 hash.
+
+Everything else is left out, and so are tool files, as [search](0004-search-index.md) defines them. Projects and programs each need their own copy of a library, so listing those hid the copies people care about and invited them to break something.
 
 Not read at all: files that are stored online only, links, and other names of the same file (hard links), because deleting one of those frees nothing. A file that changed meanwhile drops out.
 

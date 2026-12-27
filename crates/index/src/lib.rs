@@ -201,11 +201,20 @@ impl Index {
         storage::report(&tree.unwrap_or_else(PoisonError::into_inner), folder)
     }
 
-    /// Files that could be equal, because they have the same size and at least
-    /// `least` bytes. The largest come first.
+    /// Documents, pictures and videos that could be equal, because they have
+    /// the same size and at least `least` bytes. The largest come first. Leaves
+    /// out what belongs to programs.
     pub fn same_size(&self, folder: Option<&Path>, least: u64) -> Option<Vec<Vec<Found>>> {
         let tree = self.shared.tree.read();
-        storage::same_size(&tree.unwrap_or_else(PoisonError::into_inner), folder, least)
+        let tree = tree.unwrap_or_else(PoisonError::into_inner);
+        storage::same_size(&tree, &self.program_folders(&tree), folder, least)
+    }
+
+    fn program_folders(&self, tree: &Tree) -> Vec<u32> {
+        self.programs
+            .iter()
+            .filter_map(|path| locate(tree, path))
+            .collect()
     }
 
     /// Nothing if the file is gone or its drive is not connected.
@@ -306,11 +315,7 @@ impl Index {
         let Some(scopes) = scopes else {
             return Ok(outcome);
         };
-        let programs: Vec<u32> = self
-            .programs
-            .iter()
-            .filter_map(|path| locate(&tree, path))
-            .collect();
+        let programs = self.program_folders(&tree);
         let limits = Limits {
             scopes: &scopes,
             programs: &programs,

@@ -673,11 +673,11 @@ fn reports_what_takes_up_space() {
 
 #[test]
 fn groups_files_that_could_be_equal() {
-    let fixture = Fixture::started(&["a/one.bin", "a/two.bin", "b/three.bin"]);
-    for name in ["a/one.bin", "b/three.bin"] {
+    let fixture = Fixture::started(&["a/one.pdf", "a/two.pdf", "b/three.pdf"]);
+    for name in ["a/one.pdf", "b/three.pdf"] {
         fixture.write(name, &"x".repeat(50));
     }
-    fixture.write("a/two.bin", &"x".repeat(60));
+    fixture.write("a/two.pdf", &"x".repeat(60));
     fixture.eventually("sizes are known", || {
         fixture.index().storage(None).unwrap().bytes == 160
     });
@@ -689,8 +689,49 @@ fn groups_files_that_could_be_equal() {
         names
     };
     assert_eq!(groups.len(), 1);
-    assert_eq!(names(&groups[0]), ["one.bin", "three.bin"]);
+    assert_eq!(names(&groups[0]), ["one.pdf", "three.pdf"]);
     assert!(index.same_size(None, 51).unwrap().is_empty());
     let inside = index.same_size(Some(&fixture.path("a")), 1).unwrap();
     assert!(inside.is_empty());
+}
+
+#[test]
+fn only_personal_files_outside_tool_folders_could_be_copies() {
+    let personal = ["a.pdf", "b.docx", "c.xlsx", "d.pptx", "e.jpg", "f.mp4"];
+    let fixture = Fixture::started(&personal);
+    for name in [
+        "code.js",
+        "library.dll",
+        "setup.exe",
+        "song.mp3",
+        "backup.zip",
+        "no ending",
+        ".hidden.png",
+        "app/node_modules/logo.png",
+        ".cache/deep/picture.png",
+        "installed/App/manual.pdf",
+    ] {
+        fixture.write(name, "x");
+    }
+    fixture.eventually("all files are known", || {
+        fixture.index().storage(None).unwrap().files == 16
+    });
+    let names = |folder: Option<&str>| {
+        let folder = folder.map(|name| fixture.path(name));
+        let groups = fixture.index().same_size(folder.as_deref(), 1).unwrap();
+        let mut names: Vec<_> = groups
+            .into_iter()
+            .flatten()
+            .map(|file| file.name.into_string().unwrap())
+            .collect();
+        names.sort();
+        names
+    };
+    assert_eq!(names(None), personal);
+
+    // A folder that is asked for is looked at, even if a program fills it.
+    fixture.write(".cache/deep/again.png", "x");
+    fixture.eventually("the copy is known", || {
+        names(Some(".cache")) == ["again.png", "picture.png"]
+    });
 }
