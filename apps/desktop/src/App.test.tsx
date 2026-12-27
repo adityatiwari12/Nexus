@@ -397,13 +397,55 @@ describe("App", () => {
   it("switches and remembers the theme", async () => {
     const user = userEvent.setup();
     const first = render(<App api={api} host={host} />);
-    await user.click(screen.getByRole("button", { name: "Theme" }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "Dark" }));
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    await user.click(await screen.findByRole("radio", { name: "Dark" }));
     expect(document.documentElement.dataset.theme).toBe("dark");
     first.unmount();
     document.documentElement.dataset.theme = "";
     render(<App api={api} host={host} />);
     expect(document.documentElement.dataset.theme).toBe("dark");
+  });
+
+  it("lets Windows open folders with Nexus, and says why it can't", async () => {
+    const user = userEvent.setup();
+    render(<App api={api} host={host} />);
+    await user.keyboard("{Control>},{/Control}");
+    const toggle = await screen.findByRole("switch", { name: "Use Nexus to open folders" });
+    await waitFor(() => {
+      expect(toggle.hasAttribute("disabled")).toBe(false);
+    });
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    await user.click(toggle);
+    await waitFor(() => {
+      expect(toggle.getAttribute("aria-checked")).toBe("true");
+    });
+    api.changeError = { code: "ACCESS_DENIED", message: "Windows said no." };
+    await user.click(toggle);
+    expect((await screen.findByRole("alert")).textContent).toBe("Windows said no.");
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    expect(api.changes).toEqual([{ openFolders: true }, { openFolders: false }]);
+  });
+
+  it("shows folders from other programs, in a new tab unless none is in use", async () => {
+    render(<App api={api} host={host} />);
+    act(() => {
+      api.emitOpening({ folder: null });
+    });
+    expect(screen.getAllByRole("tab")).toHaveLength(1);
+    act(() => {
+      api.emitOpening({ folder: downloads });
+    });
+    expect(await screen.findByText("file-4.txt")).toBeTruthy();
+    expect(screen.getAllByRole("tab")).toHaveLength(1);
+    act(() => {
+      api.emitOpening({ folder: `${downloads}\\Work` });
+    });
+    expect(await screen.findByRole("tab", { name: "Work", selected: true })).toBeTruthy();
+    act(() => {
+      api.emitOpening({ folder: null });
+    });
+    expect(screen.getByRole("tab", { name: "Home", selected: true })).toBeTruthy();
+    expect(screen.getAllByRole("tab")).toHaveLength(3);
   });
 
   it("filters with Ctrl+F and offers a way back when nothing matches", async () => {

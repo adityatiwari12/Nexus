@@ -36,7 +36,7 @@ pub use operation::{
     Operation, OperationEvent, OperationKind, OperationState, PasteRequest, RenameRequest,
     ResolveRequest, Selection, ShellAction, ShellRequest, TransferRequest, WatchRequest,
 };
-pub use places::{KnownFolder, KnownFolderKind, Places, Volume, VolumeKind};
+pub use places::{KnownFolder, KnownFolderKind, Opening, Places, Volume, VolumeKind};
 pub use search::{
     Chip, ChipChoice, ChipKind, IndexChange, IndexRoot, IndexStatus, RootState, SearchPage,
     SearchRequest,

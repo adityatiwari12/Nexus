@@ -21,10 +21,10 @@ use nexus_shared_types::{
     DownloadsStatus, DragEffect, DragEvent, DropRequest, DuplicatesChange, DuplicatesRequest,
     DuplicatesStatus, EntryIdsRequest, EntryPosition, EntryRef, ErrorCode, ExcerptsRequest,
     IndexChange, IndexStatus, ListRequest, LocateRequest, Location, NexusError, OpenRequest,
-    Operation, OperationEvent, PageRequest, PasteRequest, Places, Preview, PreviewPieceRequest,
-    PreviewRequest, RenameRequest, ResolveRequest, RulePreview, SearchPage, SearchRequest,
-    Selection, ShellAction, ShellRequest, StorageReport, SystemUsage, ThumbnailsRequest,
-    TransferRequest, WatchRequest,
+    Opening, Operation, OperationEvent, PageRequest, PasteRequest, Places, Preview,
+    PreviewPieceRequest, PreviewRequest, RenameRequest, ResolveRequest, RulePreview, SearchPage,
+    SearchRequest, Selection, ShellAction, ShellRequest, StorageReport, SystemUsage,
+    ThumbnailsRequest, TransferRequest, WatchRequest,
 };
 use nexus_thumbnails::{Answer, File as Pictured, Thumbnails, Want};
 use tauri::{
@@ -32,7 +32,10 @@ use tauri::{
     ipc::{Channel, InvokeResponseBody, Response},
 };
 
-use crate::{drops::Drops, live::LiveFolders, preview::Previews};
+use crate::{
+    drops::Drops, folder_handler::FolderHandler, live::LiveFolders, openings::Openings,
+    preview::Previews,
+};
 
 type Engine<'a> = State<'a, Arc<Browser>>;
 /// File operations, or the reason they are unavailable.
@@ -940,4 +943,46 @@ pub async fn diagnostics(app: AppHandle) -> Result<Diagnostics, NexusError> {
         )
     })?;
     blocking(move || Ok(crate::diagnostics::collect(version, &folder))).await
+}
+
+/// Reports folders that Windows or another program wants to see in Nexus,
+/// also those that were asked for before this call.
+#[tauri::command]
+pub async fn watch_openings(
+    openings: State<'_, Arc<Openings>>,
+    events: Channel<Opening>,
+) -> Result<(), NexusError> {
+    openings.listen(Box::new(move |opening| {
+        // Fails only when the window is gone.
+        let _ = events.send(opening);
+    }));
+    Ok(())
+}
+
+/// Whether Windows opens folders with Nexus.
+#[tauri::command]
+pub async fn opens_folders(handler: State<'_, Arc<FolderHandler>>) -> Result<bool, NexusError> {
+    let handler = Arc::clone(&handler);
+    blocking(move || Ok(handler.is_on())).await
+}
+
+/// Lets Windows open folders with Nexus, or with what it used before.
+#[tauri::command]
+pub async fn open_folders(
+    handler: State<'_, Arc<FolderHandler>>,
+    on: bool,
+) -> Result<bool, NexusError> {
+    let handler = Arc::clone(&handler);
+    blocking(move || {
+        let result = handler.set(on);
+        nexus_platform_win::announce_associations();
+        result.map_err(|_| {
+            NexusError::new(
+                ErrorCode::AccessDenied,
+                "Windows did not let Nexus change this setting.",
+            )
+        })?;
+        Ok(handler.is_on())
+    })
+    .await
 }

@@ -33,7 +33,10 @@ pub use pdf::PdfPages;
 pub use power::on_battery;
 pub use process::{ProcessLimits, prepare_command, restrict_this_process, take_stdout};
 pub use recycle::{forget_recycled, recycle};
-pub use shell::{open_with_default_app, reveal_in_explorer, show_open_with, show_properties};
+pub use shell::{
+    announce_associations, open_with_default_app, reveal_in_explorer, show_open_with,
+    show_properties,
+};
 pub use thread::lower_thread_priority;
 pub use thumbnail::{Apartment, cached_thumbnail, make_thumbnail, media_duration_ms};
 pub use usage::{Usage, UsageMeter};

@@ -17,6 +17,14 @@ For version 0.2.0. Nexus is young: keep backups of files that matter.
 - Commands that other programs add to the context menu are only in Explorer.
 - Dropping files with a real mouse, and the Properties, Open with and Show in Explorer windows, have not been checked by hand yet.
 
+## Opening folders with Nexus
+
+- Win+E opens File Explorer on recent versions of Windows 11 (seen on build 26300), whatever the setting says. Windows no longer looks up what to start. Pin Nexus to the taskbar instead: Win+1 opens the first pinned program.
+- File Explorer still draws the desktop and the taskbar, and shows the Open and Save windows of programs.
+- Programs that start File Explorer by name, or ask it to show a file in its folder, still open File Explorer. So do This PC, the Recycle Bin and libraries.
+- Folders that are opened from inside a File Explorer window also open in Nexus.
+- If you delete Nexus without its uninstaller, folders have nothing to open with. Install it again and turn the setting off.
+
 ## Icon views
 
 - Which images and videos have a picture depends on what Windows can read. Formats such as HEIC may need an extension from the Microsoft Store.

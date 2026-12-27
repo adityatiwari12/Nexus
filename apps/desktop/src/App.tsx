@@ -13,6 +13,7 @@ import { OperationDialogs } from "./features/operations/OperationDialogs";
 import { openSearch } from "./features/search/focus";
 import { LocationsDialog } from "./features/search/LocationsDialog";
 import { SearchView } from "./features/search/SearchView";
+import { SettingsDialog } from "./features/settings/SettingsDialog";
 import { DuplicatesView } from "./features/storage/DuplicatesView";
 import { StorageView } from "./features/storage/StorageView";
 import { NoticeBar } from "./features/shell/NoticeBar";
@@ -79,6 +80,7 @@ function useShortcuts(
   editAddress: () => void,
   closeTab: (id: number) => void,
   showAbout: () => void,
+  showSettings: () => void,
 ) {
   const tabs = useTabsStore();
   const operations = useOperationsStore();
@@ -102,6 +104,7 @@ function useShortcuts(
         "Alt+ ": () => void host.showMenu(false),
         // Also stops WebView2 from reloading the whole interface.
         F1: showAbout,
+        "Ctrl+,": showSettings,
         F5: () => void explorer.refresh(),
         "Ctrl+r": () => void explorer.refresh(),
         "Ctrl+l": editAddress,
@@ -172,7 +175,7 @@ function useShortcuts(
     return () => {
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [tabs, operations, host, editAddress, closeTab, showAbout]);
+  }, [tabs, operations, host, editAddress, closeTab, showAbout, showSettings]);
 }
 
 function usePlaces(api: NexusApi): [PlacesState, () => void] {
@@ -221,6 +224,20 @@ function useEngineState() {
     void index.getState().watch();
     void downloads.getState().watch();
   }, [index, downloads]);
+}
+
+/** Shows folders that were opened somewhere else in Windows. */
+function useOpenings(api: NexusApi) {
+  const tabs = useTabsStore();
+  useEffect(() => {
+    api
+      .watchOpenings(({ folder }) => {
+        tabs.getState().openInFront(folder);
+      })
+      .catch((error: unknown) => {
+        activeTab(tabs.getState()).explorer.getState().notify({ message: toNexusError(error).message });
+      });
+  }, [api, tabs]);
 }
 
 interface PaneProps {
@@ -299,6 +316,10 @@ function Shell({ api, host }: { api: NexusApi; host: WindowApi }) {
   const showAbout = useCallback(() => {
     setShowingAbout(true);
   }, []);
+  const [showingSettings, setShowingSettings] = useState(false);
+  const showSettings = useCallback(() => {
+    setShowingSettings(true);
+  }, []);
   const [showingLocations, setShowingLocations] = useState(false);
   const showLocations = useCallback(() => {
     setShowingLocations(true);
@@ -309,7 +330,8 @@ function Shell({ api, host }: { api: NexusApi; host: WindowApi }) {
   const dragCard = useRef<HTMLDivElement>(null);
   const dragPoint = useRef({ x: 0, y: 0 });
   useDrops(dragCard, dragPoint);
-  useShortcuts(host, editAddress, closeTab, showAbout);
+  useShortcuts(host, editAddress, closeTab, showAbout, showSettings);
+  useOpenings(api);
   // Switching sides with the keyboard takes the focus along.
   const lastTab = useRef(tabId);
   useEffect(() => {
@@ -328,6 +350,7 @@ function Shell({ api, host }: { api: NexusApi; host: WindowApi }) {
           places={places}
           collapsed={collapsed}
           showActivity={showActivity}
+          showSettings={showSettings}
           showAbout={showAbout}
         />
         <div
@@ -381,6 +404,13 @@ function Shell({ api, host }: { api: NexusApi; host: WindowApi }) {
           places={places}
           close={() => {
             setShowingLocations(false);
+          }}
+        />
+      )}
+      {showingSettings && (
+        <SettingsDialog
+          close={() => {
+            setShowingSettings(false);
           }}
         />
       )}

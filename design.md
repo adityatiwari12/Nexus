@@ -177,7 +177,7 @@ Inspector tabs: Preview, Details, Activity. Show exact path with copy, dates, si
 
 ### Settings
 
-Appearance (System/Light/Dark, density, accent, rail); Search (roots, exclusions, content opt-in, pause/rebuild, coverage); Downloads (extension, rules); File operations (conflicts, recycle); Privacy (history and index clearing); Shortcuts (conflict checking); About (license, diagnostics, version). Confirm destructive changes. Persist locally.
+A dialog, opened from the sidebar or with Ctrl+,. It has the theme and the switch **Use Nexus to open folders** today; each switch says what it changes and how to go back. Planned: Appearance (System/Light/Dark, density, accent, rail); Search (roots, exclusions, content opt-in, pause/rebuild, coverage); Downloads (extension, rules); File operations (conflicts, recycle); Privacy (history and index clearing); Shortcuts (conflict checking); About (license, diagnostics, version). Confirm destructive changes. Persist locally.
 
 ## 5. Component states and interactions
 

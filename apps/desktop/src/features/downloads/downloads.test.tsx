@@ -227,7 +227,7 @@ describe("downloads", () => {
 
   it("explains how to add the extension once browsers are connected", async () => {
     const user = await openSources();
-    await user.click(screen.getByRole("button", { name: "Settings" }));
+    await user.click(screen.getByRole("button", { name: "Download settings" }));
     await user.click(screen.getByRole("button", { name: "Connect browsers" }));
     act(() => {
       api.emitDownloads({

@@ -1,6 +1,5 @@
-import { ChartPie, History, House, Inbox, Info, Search, SunMoon } from "lucide-react";
+import { ChartPie, History, House, Inbox, Info, Search, Settings } from "lucide-react";
 import { type ReactNode, useRef } from "react";
-import { DropdownMenu, dropdownParts as Menu } from "../../components/menu";
 import { ResizeHandle } from "../../components/ResizeHandle";
 import {
   type PlacesState,
@@ -8,9 +7,9 @@ import {
   useExplorer,
   useExplorerStore,
 } from "../../state/context";
-import { sameSearch, SIDEBAR, type ThemePreference, usePreferences } from "../../state/preferences";
+import { sameSearch, SIDEBAR, usePreferences } from "../../state/preferences";
 import { CollectionItem } from "./CollectionItem";
-import { Item, ROW } from "./SidebarItem";
+import { Item } from "./SidebarItem";
 import { openSearch } from "../search/focus";
 import { KNOWN_FOLDERS, VOLUME_ICONS, volumeName } from "./places";
 
@@ -28,44 +27,15 @@ function Group(props: { title: string; collapsed: boolean; children: ReactNode }
   );
 }
 
-const THEMES: { value: ThemePreference; label: string }[] = [
-  { value: "system", label: "Match Windows" },
-  { value: "light", label: "Light" },
-  { value: "dark", label: "Dark" },
-];
-
-function ThemeMenu({ collapsed }: { collapsed: boolean }) {
-  const theme = usePreferences((s) => s.theme);
-  const setTheme = usePreferences((s) => s.setTheme);
-  return (
-    <DropdownMenu
-      side="top"
-      align="start"
-      trigger={
-        <button
-          type="button"
-          aria-label="Theme"
-          title="Theme"
-          className={`${ROW} text-secondary hover:bg-hover-frame hover:text-primary data-[state=open]:bg-hover-frame`}
-        >
-          <SunMoon size={16} strokeWidth={1.75} aria-hidden className="shrink-0" />
-          {!collapsed && <span>Theme</span>}
-        </button>
-      }
-    >
-      <Menu.Choices title="Theme" value={theme} options={THEMES} onChange={setTheme} />
-    </DropdownMenu>
-  );
-}
-
 interface Props {
   places: PlacesState;
   collapsed: boolean;
   showActivity: () => void;
+  showSettings: () => void;
   showAbout: () => void;
 }
 
-export function Sidebar({ places, collapsed, showActivity, showAbout }: Props) {
+export function Sidebar({ places, collapsed, showActivity, showSettings, showAbout }: Props) {
   const width = usePreferences((s) => s.sidebarWidth);
   const setWidth = usePreferences((s) => s.setSidebarWidth);
   const route = useExplorer((s) => s.history.entries[s.history.index]);
@@ -178,7 +148,13 @@ export function Sidebar({ places, collapsed, showActivity, showAbout }: Props) {
           collapsed={collapsed}
           onClick={showActivity}
         />
-        <ThemeMenu collapsed={collapsed} />
+        <Item
+          icon={Settings}
+          label="Settings"
+          active={false}
+          collapsed={collapsed}
+          onClick={showSettings}
+        />
         <Item
           icon={Info}
           label="About and shortcuts"

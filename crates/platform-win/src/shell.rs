@@ -19,9 +19,10 @@ use windows::{
         UI::{
             Shell::{
                 BHID_DataObject, Common::ITEMIDLIST, ILFindLastID, ILFree, OAIF_EXEC, OPENASINFO,
-                SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHCreateShellItemArrayFromIDLists,
-                SHELLEXECUTEINFOW, SHMultiFileProperties, SHOpenFolderAndSelectItems,
-                SHOpenWithDialog, SHParseDisplayName, ShellExecuteExW,
+                SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHCNE_ASSOCCHANGED, SHCNF_IDLIST,
+                SHChangeNotify, SHCreateShellItemArrayFromIDLists, SHELLEXECUTEINFOW,
+                SHMultiFileProperties, SHOpenFolderAndSelectItems, SHOpenWithDialog,
+                SHParseDisplayName, ShellExecuteExW,
             },
             WindowsAndMessaging::SW_SHOWNORMAL,
         },
@@ -40,6 +41,12 @@ pub fn open_with_default_app(path: &Path) -> Result<(), NexusError> {
     let file = to_wide(path.as_os_str())?;
     let directory = to_wide(path.parent().unwrap_or(path).as_os_str())?;
     in_apartment(move || execute(&file, &directory))
+}
+
+/// Tells Windows to look again at what opens what.
+pub fn announce_associations() {
+    // SAFETY: this event takes no items.
+    unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None) };
 }
 
 /// Shell extensions expect a single-threaded COM apartment, which must not

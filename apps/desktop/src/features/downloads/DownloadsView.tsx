@@ -193,7 +193,7 @@ export function DownloadsView({ source }: { source: string | null }) {
           Rules
         </button>
         <button type="button" onClick={show("setup")} className={TOOL}>
-          Settings
+          Download settings
         </button>
       </div>
       {problem && (

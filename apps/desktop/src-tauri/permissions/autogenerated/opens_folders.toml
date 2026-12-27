@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-opens-folders"
+description = "Enables the opens_folders command without any pre-configured scope."
+commands.allow = ["opens_folders"]
+
+[[permission]]
+identifier = "deny-opens-folders"
+description = "Denies the opens_folders command without any pre-configured scope."
+commands.deny = ["opens_folders"]

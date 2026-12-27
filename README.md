@@ -21,6 +21,7 @@ A local-first file explorer for Windows, built with Rust, Tauri 2 and React.
 - Opening files in their default app, with a confirmation before downloading cloud-only files
 - Copy, move, rename, delete and new folders, for many items at once, with progress and undo. Nothing is overwritten: replaced items go to the Recycle Bin
 - Copy and paste, and drag and drop, between Nexus, Explorer and other programs
+- If you turn it on, folders you double-click in Windows open in Nexus, as tabs of one window
 - Open folders that follow changes, and the Properties and Open with windows of Windows
 - Clear messages for missing, denied and disconnected locations
 - Light, dark and system themes, and the contrast themes of Windows
@@ -122,6 +123,7 @@ cargo test --workspace
 | Ctrl+Enter, middle click | Open folder in a new tab |
 | Menu key, Shift+F10 | Context menu |
 | Alt+Space | Window menu |
+| Ctrl+, | Settings |
 | F1 | About Nexus, shortcuts and a problem report |
 
 ## Layout

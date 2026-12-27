@@ -28,6 +28,7 @@ import type {
   ListRequest,
   LocateRequest,
   NexusError,
+  Opening,
   Operation,
   OperationEvent,
   PageRequest,
@@ -484,6 +485,22 @@ export class FakeApi implements NexusApi {
   watchDrags(onEvent: (event: DragEvent) => void): Promise<void> {
     this.emitDrag = onEvent;
     return Promise.resolve();
+  }
+
+  emitOpening: (opening: Opening) => void = () => undefined;
+
+  watchOpenings(onOpening: (opening: Opening) => void): Promise<void> {
+    this.emitOpening = onOpening;
+    return Promise.resolve();
+  }
+
+  handlesFolders = false;
+  opensFolders = () => Promise.resolve(this.handlesFolders);
+
+  async openFolders(on: boolean): Promise<boolean> {
+    await this.change({ openFolders: on }, undefined);
+    this.handlesFolders = on;
+    return on;
   }
 
   dragEffect: DragEffect = "move";

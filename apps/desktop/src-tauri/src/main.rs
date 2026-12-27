@@ -4,7 +4,9 @@
 mod commands;
 mod diagnostics;
 mod drops;
+mod folder_handler;
 mod live;
+mod openings;
 mod preview;
 
 use std::{
@@ -15,6 +17,7 @@ use std::{
 
 use commands::{Files, Usage};
 use drops::Drops;
+use folder_handler::FolderHandler;
 use live::LiveFolders;
 use nexus_content::Content;
 use nexus_downloads::{Downloads, Link, host};
@@ -23,6 +26,7 @@ use nexus_filesystem::Browser;
 use nexus_index::{Index, Options, Place};
 use nexus_operations::{Operations, WindowsRecycleBin};
 use nexus_thumbnails::Thumbnails;
+use openings::Openings;
 use preview::{Helpers, Previews};
 use tauri::{Manager, WindowEvent};
 
@@ -87,6 +91,14 @@ fn main() {
     }
     let context = tauri::generate_context!();
     let identifier = context.config().identifier.clone();
+    if std::env::args().nth(1).as_deref() == Some(folder_handler::RELEASE) {
+        if let Ok(program) = std::env::current_exe() {
+            // The uninstaller goes on either way.
+            let _ = FolderHandler::new(&identifier, &program).set(false);
+            nexus_platform_win::announce_associations();
+        }
+        return;
+    }
     if let Some(origin) = std::env::args()
         .nth(1)
         .filter(|text| host::is_browser(text))
@@ -98,7 +110,26 @@ fn main() {
         }
         return;
     }
+    let openings = Arc::new(Openings::default());
+    if let Some(opening) = openings::requested(std::env::args().skip(1)) {
+        openings.add(opening);
+    }
+    let asked = Arc::clone(&openings);
     tauri::Builder::default()
+        // First, so that a second start touches nothing.
+        .plugin(tauri_plugin_single_instance::init(
+            move |app, arguments, _| {
+                if let Some(opening) = openings::requested(arguments.into_iter().skip(1)) {
+                    asked.add(opening);
+                }
+                if let Some(window) = app.get_webview_window("main") {
+                    // The folder is shown even if the window stays behind.
+                    let _ = window.unminimize();
+                    let _ = window.set_focus();
+                }
+            },
+        ))
+        .manage(openings)
         .manage(Arc::new(Browser::default()))
         .manage(Arc::new(LiveFolders::default()))
         .manage(Arc::new(Duplicates::default()))
@@ -126,6 +157,8 @@ fn main() {
             app.manage(files);
             let index = Arc::new(Index::open(search_options(folder.clone()))?);
             let program = std::env::current_exe()?;
+            let handler = FolderHandler::new(&app.config().identifier, &program);
+            app.manage(Arc::new(handler));
             let thumbnails = Thumbnails::new(thumbnail_options(&folder, program.clone()));
             app.manage(Arc::new(thumbnails));
             app.manage(Usage::default());
@@ -204,6 +237,9 @@ fn main() {
             commands::diagnostics,
             commands::system_usage,
             commands::shell_action,
+            commands::watch_openings,
+            commands::opens_folders,
+            commands::open_folders,
         ])
         .run(context)
         .expect("Nexus could not start its window");

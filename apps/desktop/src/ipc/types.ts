@@ -42,6 +42,7 @@ export type { Location } from "./bindings/Location";
 export type { LocationInfo } from "./bindings/LocationInfo";
 export type { NexusError } from "./bindings/NexusError";
 export type { OpenRequest } from "./bindings/OpenRequest";
+export type { Opening } from "./bindings/Opening";
 export type { Operation } from "./bindings/Operation";
 export type { OperationEvent } from "./bindings/OperationEvent";
 export type { OperationKind } from "./bindings/OperationKind";

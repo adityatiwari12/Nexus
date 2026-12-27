@@ -53,6 +53,9 @@ const COMMANDS: &[&str] = &[
     "diagnostics",
     "system_usage",
     "shell_action",
+    "watch_openings",
+    "opens_folders",
+    "open_folders",
 ];
 
 fn main() {

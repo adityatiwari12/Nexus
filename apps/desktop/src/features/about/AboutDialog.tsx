@@ -27,6 +27,7 @@ const SHORTCUTS: [string, string][] = [
   ["Ctrl+Shift+N", "New folder"],
   ["Alt+Enter", "Properties"],
   ["F5", "Refresh"],
+  ["Ctrl+,", "Settings"],
 ];
 
 export function AboutDialog({ close }: { close: () => void }) {

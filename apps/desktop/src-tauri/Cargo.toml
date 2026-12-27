@@ -23,6 +23,7 @@ nexus-platform-win.workspace = true
 nexus-shared-types.workspace = true
 nexus-thumbnails.workspace = true
 tauri = { version = "2.13.1", features = [] }
+tauri-plugin-single-instance = "2.5.5"
 windows-registry = "0.101.0"
 
 [dev-dependencies]

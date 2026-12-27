@@ -27,6 +27,7 @@ import type {
   ListRequest,
   LocateRequest,
   NexusError,
+  Opening,
   OpenRequest,
   Operation,
   OperationEvent,
@@ -130,6 +131,11 @@ export interface NexusApi {
   systemUsage(): Promise<SystemUsage>;
   /** Opens a window of Windows about the selection. */
   shellAction(request: ShellRequest): Promise<void>;
+  /** Reports folders that Windows or another program wants to see in Nexus. */
+  watchOpenings(onOpening: (opening: Opening) => void): Promise<void>;
+  /** Whether Windows opens folders with Nexus. */
+  opensFolders(): Promise<boolean>;
+  openFolders(on: boolean): Promise<boolean>;
 }
 
 export const tauriApi: NexusApi = {
@@ -193,6 +199,9 @@ export const tauriApi: NexusApi = {
   diagnostics: () => invoke("diagnostics"),
   systemUsage: () => invoke("system_usage"),
   shellAction: (request) => invoke("shell_action", { request }),
+  watchOpenings: (onOpening) => invoke("watch_openings", { events: new Channel(onOpening) }),
+  opensFolders: () => invoke("opens_folders"),
+  openFolders: (on) => invoke("open_folders", { on }),
 };
 
 export function toNexusError(error: unknown): NexusError {

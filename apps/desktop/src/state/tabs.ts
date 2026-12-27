@@ -16,6 +16,8 @@ export interface TabsState {
   /** Opens Home in a new tab and switches to it. */
   open: () => void;
   openInBackground: (route: Route) => void;
+  /** Shows a folder, or Home, in a tab of its own. Takes over an unused one. */
+  openInFront: (path: string | null) => void;
   /** Returns false for the last tab, which stays open. */
   close: (id: number) => boolean;
   activate: (id: number) => void;
@@ -82,6 +84,12 @@ export function createTabsStore(api: NexusApi): TabsStore {
         const tab = create();
         insert(tab);
         void tab.explorer.getState().visit(route);
+      },
+      openInFront: (path) => {
+        const { history } = activeTab(get()).explorer.getState();
+        const unused = history.entries.length === 1 && history.entries[0]?.kind === "home";
+        if (!unused) get().open();
+        if (path !== null) void activeTab(get()).explorer.getState().navigate(path);
       },
       close: (id) => {
         const { tabs, activeId } = get();

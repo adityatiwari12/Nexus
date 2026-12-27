@@ -4,11 +4,17 @@
 
 ### Added
 
+- **Use Nexus to open folders** in the new Settings: folders you double-click on the desktop, and those most programs open, appear in Nexus. It is off until you turn it on, and turning it off or removing Nexus brings File Explorer back. Win+E works on older versions of Windows only; recent versions of Windows 11 keep it for File Explorer
+- Settings, with the theme, in the sidebar or with Ctrl+,
 - Quick Look shows the pages of PDF documents, also of scanned ones, instead of their text
 - Quick Look shows TIFF, HEIC and camera images, and a picture of videos
 - Dragging shows what you drag and what letting go does: a card at the pointer says “Move to Photos” or “Copy to Photos”, the dragged items fade and the target folder is marked
 - Tabs open when files are held over them
 - A Quick Look button in the toolbar; Page Down, Page Up, Home and End scroll in it
+
+### Changed
+
+- Starting Nexus again shows the window that is already open
 
 ## 0.2.0 - 2026-12-27
 
