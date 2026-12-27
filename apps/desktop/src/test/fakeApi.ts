@@ -262,6 +262,7 @@ export class FakeApi implements NexusApi {
       chips: [],
       terms: [],
       matches: entries.length,
+      toolFiles: 0,
       similar: false,
       scopeCovered: true,
       ...details,

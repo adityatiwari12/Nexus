@@ -8,6 +8,10 @@
 - Pictures of images and videos in the icon views, and the length of videos
 - Processor and memory use on Home, of the computer and of Nexus
 
+### Changed
+
+- Searches without a name, such as `images from last week`, leave out tool files and say how many: names that start with a dot, and what is in folders such as `node_modules`. **Show**, or the words `including tool files`, lists them. Searches with a name list them after your own files
+
 ### Fixed
 
 - Searches without a name, such as `last 7 days`, listed files like `.cargo-ok` before all others. The newest files come first now

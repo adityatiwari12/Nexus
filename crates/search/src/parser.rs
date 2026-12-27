@@ -52,6 +52,8 @@ pub struct Query {
     pub sources: Vec<From>,
     /// The folder to stay in, from a phrase such as "in Downloads".
     pub place: Option<String>,
+    /// Lists files that belong to programs like all others.
+    pub tool_files: bool,
 }
 
 impl Query {
@@ -311,6 +313,22 @@ impl Parser<'_> {
         Some(used)
     }
 
+    fn tool_files(&mut self, tokens: &[Token]) -> Option<usize> {
+        let words = ["including", "tool", "files"];
+        let said = tokens.len() >= words.len()
+            && tokens
+                .iter()
+                .zip(words)
+                .all(|(token, word)| token.word() == Some(word));
+        if !said {
+            return None;
+        }
+        self.query.tool_files = true;
+        let label = "Including tool files".to_owned();
+        self.chip(ChipKind::Tools, label, &tokens[..words.len()]);
+        Some(words.len())
+    }
+
     fn exclusion(&mut self, tokens: &[Token]) -> Option<usize> {
         let text = tokens[0].word()?.strip_prefix('-')?;
         // "-" before a quotation applies to the quoted text.
@@ -344,6 +362,7 @@ pub fn parse(text: &str, context: &Context) -> (Query, Vec<Chip>) {
         let rest = &tokens[next..];
         let used = parser
             .exclusion(rest)
+            .or_else(|| parser.tool_files(rest))
             .or_else(|| parser.size(rest))
             .or_else(|| {
                 let impossible = plain.last().is_some_and(|&last| {
@@ -610,6 +629,16 @@ mod tests {
         assert_eq!(found.query.terms, ["beach"]);
         assert_eq!(found.labels(), ["Images", "Ignored: of", "Ignored: the"]);
         assert_eq!(parsed("the").query.terms, ["the"]);
+    }
+
+    #[test]
+    fn tool_files_are_included_only_by_the_whole_phrase() {
+        let found = parsed("last 7 days including tool files");
+        assert!(found.query.tool_files && found.query.terms.is_empty());
+        assert_eq!(found.labels()[1], "Including tool files");
+        for text in ["tool files", "including tool", "\"including tool files\""] {
+            assert!(!parsed(text).query.tool_files, "{text}");
+        }
     }
 
     #[test]

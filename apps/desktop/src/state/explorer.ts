@@ -43,6 +43,8 @@ export interface SearchDetails {
   terms: string[];
   /** Every match, of which only the best can be listed. */
   matches: number;
+  /** Matches that belong to programs and are not listed. */
+  toolFiles: number;
   similar: boolean;
   scopeCovered: boolean;
 }
@@ -167,8 +169,8 @@ export function routeTo(folder: ReadyFolder, entry: Entry): Route {
 }
 
 function searchDetails(result: SearchPage): SearchDetails {
-  const { chips, terms, matches, similar, scopeCovered } = result;
-  return { chips, terms, matches, similar, scopeCovered };
+  const { chips, terms, matches, toolFiles, similar, scopeCovered } = result;
+  return { chips, terms, matches, toolFiles, similar, scopeCovered };
 }
 
 function readyFolder(
@@ -376,6 +378,10 @@ export function createExplorerStore(api: NexusApi): ExplorerStore {
           folder.search?.matches === ready.search?.matches &&
           JSON.stringify(first) === JSON.stringify(entries)
         ) {
+          // Programs change their files all the time. The list stays as it is.
+          if (folder.search?.toolFiles !== ready.search?.toolFiles) {
+            set({ folder: { ...folder, search: ready.search } });
+          }
           return;
         }
         const chosen = new Set<string>();

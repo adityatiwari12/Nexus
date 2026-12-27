@@ -18,8 +18,9 @@ Search has to answer while the user types, over a million files, without adminis
 - **Coverage is part of the answer.** The interface says when folders are still being read, cannot be read or are not connected, and when the folder being searched is not searchable. Results from disconnected drives are left out.
 - **Left out:** hidden items, the Windows folder, Nexus's own data, folders the user excluded, and whatever is behind links. Network folders are refused.
 - **The search text is the only state.** A chip points at the words it came from, and changing or removing it edits those words. What the parser assumed is therefore always visible, and a saved search is just text.
+- **Tool files are indexed but step back.** These are names that start with a dot, everything in such folders, in `node_modules`, `bower_components`, `site-packages` and `__pycache__`, and in a `target` folder that Cargo tagged. A search without a name leaves them out, counts them and offers to list them. A search with a name lists them after the user's own files. A search limited to a tool folder treats them like all others. The choice is part of the search text (`including tool files`), so it has a chip and stays with a saved search. Size says nothing about whose file it is, so small files are not left out.
 - **Similar spellings are tried only when nothing matches exactly**, and the interface says so.
-- **Results are an ordinary listing**, so opening, renaming and deleting use the same checks as in a folder. At most the 10,000 best matches can be browsed. The count is always complete.
+- **Results are an ordinary listing**, so opening, renaming and deleting use the same checks as in a folder. At most the 10,000 best matches can be browsed. The count is always complete, and tool files that are left out are counted separately.
 - **One running copy saves the index.** A second copy keeps its own in memory.
 
 ## Consequences and limits

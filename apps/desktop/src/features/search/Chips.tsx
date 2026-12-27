@@ -7,6 +7,7 @@ import {
   MessageSquare,
   Minus,
   Scaling,
+  Wrench,
   X,
 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -23,6 +24,7 @@ const ICONS: Record<Chip["kind"], LucideIcon> = {
   place: Folder,
   source: MessageSquare,
   exclude: Minus,
+  tools: Wrench,
   ignored: EyeOff,
 };
 

@@ -6,7 +6,7 @@ use std::{
 };
 
 use nexus_filesystem::{CancelFlag, filetime_from_ms};
-use nexus_search::{Matcher, Query, Range};
+use nexus_search::{Matcher, Query, Range, is_tool_name};
 use nexus_shared_types::NexusError;
 
 use crate::tree::{NONE, Record, Tree};
@@ -24,11 +24,28 @@ pub struct Matches {
     /// Whether the text was what matched, and not the name.
     pub slots: Vec<(u32, bool)>,
     pub total: usize,
+    /// Matches that are left out because they belong to programs.
+    pub tool_files: usize,
     pub similar: bool,
 }
 
 /// Matches by text come after all matches by name.
-const IN_TEXT: u8 = u8::MAX;
+const IN_TEXT: u8 = u8::MAX - 1;
+/// Added for files of programs, so that they come after the user's own files
+/// that match in the same way: by name or by text.
+const NAMED_TOOL: u8 = 4;
+const TOOL_IN_TEXT: u8 = 1;
+
+/// What happens to files that belong to programs.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ToolFiles {
+    /// They are asked for, so they are like all others.
+    Listed,
+    /// They have the name that is searched for, but are rarely what is meant.
+    Last,
+    /// Nothing but a date, type or size speaks for them.
+    Counted,
+}
 
 /// Better matches are smaller: how the name matches, then the newest. For
 /// matches by text, how well the text matches.
@@ -50,6 +67,7 @@ struct Search<'a> {
     texts: HashMap<TextMatch, i64>,
     /// The files known to be from each source of the query.
     from: &'a [HashSet<FileKey>],
+    tool_files: ToolFiles,
 }
 
 /// Remembers answers that depend only on the folder an item is in.
@@ -57,6 +75,7 @@ struct Search<'a> {
 struct Folders {
     allowed: HashMap<u32, bool>,
     source: HashMap<u32, bool>,
+    tool: HashMap<u32, bool>,
 }
 
 fn file_times(range: Range<i64>) -> Range<i64> {
@@ -69,6 +88,36 @@ fn file_times(range: Range<i64>) -> Range<i64> {
 fn in_period(range: &Range<i64>, time: i64) -> bool {
     // An unknown time is not evidence of anything.
     range.is_open() || (time != 0 && range.contains(time))
+}
+
+/// Whether this item itself, wherever it is, belongs to a program.
+fn is_tool(tree: &Tree, slot: u32, record: &Record) -> bool {
+    // Roots were chosen by the user.
+    if record.parent == NONE {
+        return false;
+    }
+    let directory = record.is_directory();
+    let name = tree.lower_name(record);
+    is_tool_name(name, directory)
+        // People use this name too. Cargo leaves a tag in its folders.
+        || (directory
+            && name == "target"
+            && tree
+                .children(slot)
+                .filter_map(|child| tree.get(child))
+                .any(|child| tree.lower_name(child) == "cachedir.tag"))
+}
+
+/// Whether the folder or one that it is in belongs to a program.
+fn is_in_tool(tree: &Tree, folder: u32) -> bool {
+    let mut current = folder;
+    while let Some(record) = tree.get(current) {
+        if is_tool(tree, current, record) {
+            return true;
+        }
+        current = record.parent;
+    }
+    false
 }
 
 impl Search<'_> {
@@ -166,44 +215,73 @@ impl Search<'_> {
         result
     }
 
-    fn part(&self, first: usize, records: &[Record], cancel: &CancelFlag) -> Vec<Hit> {
+    fn belongs_to_tool(&self, slot: u32, record: &Record, folders: &mut Folders) -> bool {
+        *folders
+            .tool
+            .entry(record.parent)
+            .or_insert_with(|| is_in_tool(self.tree, record.parent))
+            || is_tool(self.tree, slot, record)
+    }
+
+    /// The matches, and how many more belong to programs.
+    fn part(&self, first: usize, records: &[Record], cancel: &CancelFlag) -> (Vec<Hit>, usize) {
         let mut hits = Vec::new();
+        let mut tool_files = 0;
         let mut folders = Folders::default();
         for (chunk, records) in records.chunks(CANCEL_INTERVAL).enumerate() {
             if cancel.check().is_err() {
-                return hits;
+                return (hits, tool_files);
             }
             let first = first + chunk * CANCEL_INTERVAL;
             for (index, record) in records.iter().enumerate() {
-                if let Some((rank, order)) = self.rank(record, &mut folders) {
-                    hits.push((rank, Reverse(order), (first + index) as u32));
+                let Some((mut rank, order)) = self.rank(record, &mut folders) else {
+                    continue;
+                };
+                let slot = (first + index) as u32;
+                if self.tool_files != ToolFiles::Listed
+                    && self.belongs_to_tool(slot, record, &mut folders)
+                {
+                    if self.tool_files == ToolFiles::Counted {
+                        tool_files += 1;
+                        continue;
+                    }
+                    rank += if rank == IN_TEXT {
+                        TOOL_IN_TEXT
+                    } else {
+                        NAMED_TOOL
+                    };
                 }
+                hits.push((rank, Reverse(order), slot));
             }
         }
-        hits
+        (hits, tool_files)
     }
 
-    fn run(&self, cancel: &CancelFlag) -> Result<Vec<Hit>, NexusError> {
+    fn run(&self, cancel: &CancelFlag) -> Result<(Vec<Hit>, usize), NexusError> {
         let records = self.tree.records();
         let threads = thread::available_parallelism()
             .map_or(1, NonZero::get)
             .min(MAX_THREADS)
             .min(records.len() / MIN_PER_THREAD + 1);
         let size = records.len().div_ceil(threads).max(1);
-        let hits = thread::scope(|scope| {
+        let (hits, tool_files) = thread::scope(|scope| {
             let parts: Vec<_> = records
                 .chunks(size)
                 .enumerate()
                 .map(|(i, part)| scope.spawn(move || self.part(i * size, part, cancel)))
                 .collect();
             // A panic in a part would be a bug; it must not hide as "no match".
-            parts
-                .into_iter()
-                .flat_map(|part| part.join().unwrap_or_else(|e| std::panic::resume_unwind(e)))
-                .collect()
+            let mut all = (Vec::new(), 0);
+            for part in parts {
+                let (hits, tool_files) =
+                    part.join().unwrap_or_else(|e| std::panic::resume_unwind(e));
+                all.0.extend(hits);
+                all.1 += tool_files;
+            }
+            all
         });
         cancel.check()?;
-        Ok(hits)
+        Ok((hits, tool_files))
     }
 }
 
@@ -228,6 +306,13 @@ pub fn run(
         endings: query.extensions.iter().map(|e| format!(".{e}")).collect(),
         scopes,
         similar: false,
+        tool_files: if query.tool_files || scopes.iter().any(|&scope| is_in_tool(tree, scope)) {
+            ToolFiles::Listed
+        } else if query.terms.is_empty() {
+            ToolFiles::Counted
+        } else {
+            ToolFiles::Last
+        },
         from: &known.sources,
         texts: known
             .texts
@@ -236,10 +321,10 @@ pub fn run(
             .zip((0..).map(|i: i64| -i))
             .collect(),
     };
-    let mut hits = search.run(cancel)?;
+    let (mut hits, mut tool_files) = search.run(cancel)?;
     if hits.is_empty() && search.matcher.can_be_similar() {
         search.similar = true;
-        hits = search.run(cancel)?;
+        (hits, tool_files) = search.run(cancel)?;
     }
     let total = hits.len();
     if total > limit {
@@ -250,9 +335,10 @@ pub fn run(
     Ok(Matches {
         slots: hits
             .into_iter()
-            .map(|(rank, _, slot)| (slot, rank == IN_TEXT))
+            .map(|(rank, _, slot)| (slot, rank >= IN_TEXT))
             .collect(),
         total,
+        tool_files,
         similar: search.similar && total > 0,
     })
 }

@@ -11,6 +11,13 @@ export function replaceWords(
     .join(" ");
 }
 
+/** Asks for the files that a search without a name leaves out. */
+export function withToolFiles(text: string): string {
+  // Behind an unfinished quotation the words would be part of it.
+  const open = text.split('"').length % 2 === 0;
+  return `${text.trim()}${open ? '"' : ""} including tool files`;
+}
+
 /** Characters worth showing before a match. */
 const CONTEXT = 12;
 

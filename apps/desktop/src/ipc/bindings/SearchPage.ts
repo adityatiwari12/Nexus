@@ -16,6 +16,11 @@ terms: Array<string>,
  */
 matches: number, 
 /**
+ * Further matches that belong to programs and are left out, because
+ * nothing in the search names them.
+ */
+toolFiles: number, 
+/**
  * Nothing matched exactly; these names are spelled similarly.
  */
 similar: boolean, 

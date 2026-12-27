@@ -366,6 +366,60 @@ fn searches_can_be_limited_to_a_folder() {
 }
 
 #[test]
+fn tool_files_are_hidden_without_a_name_and_come_last_with_one() {
+    let fixture = Fixture::started(&[
+        "a config.toml",
+        ".profile/config.toml",
+        "app/node_modules/lib/config.toml",
+        "app/.gitignore",
+        "build/target/CACHEDIR.TAG",
+        "build/target/config.toml",
+        "plans/target/config.toml",
+    ]);
+    let names = ["a config.toml", "plans/target/config.toml"];
+    assert_eq!(fixture.found(".toml"), names);
+    let outcome = fixture.search(".toml");
+    assert_eq!((outcome.total, outcome.tool_files), (2, 3));
+
+    let all = fixture.search(".toml including tool files");
+    assert_eq!((all.total, all.tool_files), (5, 0));
+    // The folders themselves count as well as what is in them.
+    let today = fixture.found("modified today");
+    for tool in ["app/.gitignore", "app/node_modules", "build/target"] {
+        assert!(!today.contains(&tool.to_owned()), "{today:?}");
+    }
+    assert!(today.contains(&"plans/target".to_owned()), "{today:?}");
+
+    // With a name nothing is hidden, but the user's own files come first, even
+    // if their names match less well.
+    let named = fixture.search("config.toml");
+    assert_eq!((named.total, named.tool_files), (5, 0));
+    let own: Vec<bool> = named
+        .found
+        .iter()
+        .map(|item| item.name == "a config.toml" || item.folder.ends_with(r"plans\target"))
+        .collect();
+    assert_eq!(own, [true, true, false, false, false]);
+}
+
+#[test]
+fn searches_inside_a_tool_folder_show_everything_in_it() {
+    let fixture = Fixture::started(&[".profile/sub/a.txt", ".profile/.cache/b.txt", "c.txt"]);
+    let search = |scope: &str| {
+        fixture
+            .index()
+            .search(".txt", Some(&fixture.path(scope)), &CancelFlag::default())
+            .unwrap()
+    };
+    for (scope, total) in [(".profile", 2), (".profile/sub", 1), (".profile/.cache", 1)] {
+        let outcome = search(scope);
+        assert_eq!((outcome.total, outcome.tool_files), (total, 0), "{scope}");
+    }
+    let outcome = search("");
+    assert_eq!((outcome.total, outcome.tool_files), (1, 2));
+}
+
+#[test]
 fn better_and_newer_names_come_first() {
     let fixture = Fixture::started(&[
         "sub/report.txt",

@@ -409,6 +409,7 @@ pub async fn search(
             chips: outcome.chips,
             terms: outcome.terms,
             matches: u32::try_from(outcome.total).unwrap_or(u32::MAX),
+            tool_files: u32::try_from(outcome.tool_files).unwrap_or(u32::MAX),
             similar: outcome.similar,
             scope_covered: outcome.scope_covered,
         })

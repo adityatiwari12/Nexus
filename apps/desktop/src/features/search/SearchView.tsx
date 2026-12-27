@@ -13,6 +13,7 @@ import { Message } from "../explorer/Message";
 import { useFreshList } from "../explorer/useFreshList";
 import { Chips } from "./Chips";
 import { LocationChoices } from "./LocationChoices";
+import { withToolFiles } from "./text";
 
 type SearchRoute = Extract<Route, { kind: "search" }>;
 
@@ -84,6 +85,28 @@ function Examples() {
         ))}
       </ul>
     </Message>
+  );
+}
+
+const TOOL_FILES =
+  "Files that programs keep for themselves: names that start with a dot, and folders such as node_modules";
+
+/** Says what a search without a name leaves out, and offers to list it. */
+function ToolFiles({ count, route }: { count: number; route: SearchRoute }) {
+  const search = useExplorer((s) => s.search);
+  return (
+    <p className="flex shrink-0 items-center gap-2 px-4 pb-1.5 text-meta text-secondary">
+      <span title={TOOL_FILES}>
+        {count.toLocaleString("en-US")} {count === 1 ? "tool file" : "tool files"} hidden
+      </span>
+      <button
+        type="button"
+        onClick={() => void search(withToolFiles(route.text), route.scope)}
+        className="h-7 rounded-control px-2 text-primary hover:bg-hover"
+      >
+        Show
+      </button>
+    </p>
   );
 }
 
@@ -184,11 +207,19 @@ function Results({ route, showLocations }: Props) {
   if (folder?.status !== "ready") {
     return <p className="reveal-late mx-auto mt-[20vh] text-secondary">Searching…</p>;
   }
+  const toolFiles = folder.search?.toolFiles ?? 0;
+  const left = toolFiles > 0 && <ToolFiles count={toolFiles} route={route} />;
   if (folder.total === 0) {
-    return <NoResults folder={folder} scope={scope} showLocations={showLocations} />;
+    return (
+      <>
+        {left}
+        <NoResults folder={folder} scope={scope} showLocations={showLocations} />
+      </>
+    );
   }
   return (
     <>
+      {left}
       {folder.search?.similar && (
         <p role="status" className="shrink-0 px-4 pb-1.5 text-secondary">
           No exact matches. These names are spelled similarly.

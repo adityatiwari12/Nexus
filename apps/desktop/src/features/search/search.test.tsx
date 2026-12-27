@@ -127,6 +127,33 @@ describe("search", () => {
     expect(input).toHaveProperty("value", 'report "pdf"');
   });
 
+  it("says how many tool files are hidden and shows them", async () => {
+    api.found.toolFiles = 1200;
+    const { user, input } = await openSearch("last 7 days");
+    expect(screen.getByText("1,200 tool files hidden")).toBeTruthy();
+    // The count changes without disturbing the list.
+    api.found.toolFiles = 1;
+    act(() => {
+      api.emitIndex({ ...api.indexStatus, generation: 2 });
+    });
+    expect(await screen.findByText("1 tool file hidden", undefined, { timeout: 3000 })).toBeTruthy();
+    api.found.toolFiles = 0;
+    await user.click(screen.getByRole("button", { name: "Show" }));
+    expect(input).toHaveProperty("value", "last 7 days including tool files");
+    expect(lastSearch()?.text).toBe("last 7 days including tool files");
+    await waitFor(() => {
+      expect(screen.queryByText(/hidden/)).toBeNull();
+    });
+  });
+
+  it("offers tool files when nothing else matches", async () => {
+    api.found = { entries: [], toolFiles: 3 };
+    const { user, input } = await openSearch();
+    await user.type(input, "today");
+    expect(await screen.findByRole("heading", { name: "Nothing found" })).toBeTruthy();
+    expect(screen.getByText("3 tool files hidden")).toBeTruthy();
+  });
+
   it("asks what to search before anything is searchable", async () => {
     api.indexStatus = { ...api.indexStatus, roots: [] };
     const { user } = await openSearch();

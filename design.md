@@ -144,6 +144,7 @@ Example: WhatsApp image from 24th December → Source: WhatsApp; Type: Images; D
 
 - Default scope = approved indexed locations; label scope and partial coverage.
 - Results: name with its matches in bold, folder (its last part stays visible), source, relevant timestamp, size. Safe highlighted matches and content excerpts as text.
+- A line above the results says how many tool files are hidden, with a Show button. It adds words to the search text, which appear as a chip.
 - Relevance, name, modified, size sort. Stable cursor and scroll anchor; cancel stale requests.
 - Down moves from the field to the results; Enter opens the selected one. Search suggestions from local history only if enabled.
 - A result that was found by its text comes after all matching names and shows the passage after its name, starting just before the match.

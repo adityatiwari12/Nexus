@@ -28,6 +28,8 @@ pub enum ChipKind {
     Source,
     /// Names containing this text are left out.
     Exclude,
+    /// Files of programs are listed like all others.
+    Tools,
     /// A connecting word that was not searched for.
     Ignored,
 }
@@ -66,6 +68,9 @@ pub struct SearchPage {
     pub terms: Vec<String>,
     /// Every match, including any beyond the ones that can be paged.
     pub matches: u32,
+    /// Further matches that belong to programs and are left out, because
+    /// nothing in the search names them.
+    pub tool_files: u32,
     /// Nothing matched exactly; these names are spelled similarly.
     pub similar: bool,
     /// Whether the requested scope is part of a searchable location.

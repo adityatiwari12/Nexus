@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { markMatches, replaceWords, startAtMatch } from "./text";
+import { markMatches, replaceWords, startAtMatch, withToolFiles } from "./text";
 
 describe("replaceWords", () => {
   const text = "red  pdf from today, big";
@@ -9,6 +9,13 @@ describe("replaceWords", () => {
     );
     expect(replaceWords("a pdf b", { start: 2, end: 5 }, "")).toBe("a b");
     expect(replaceWords("pdf", { start: 0, end: 3 }, "")).toBe("");
+  });
+});
+
+describe("withToolFiles", () => {
+  it("adds the words outside of any quotation", () => {
+    expect(withToolFiles("today ")).toBe("today including tool files");
+    expect(withToolFiles('today -"old')).toBe('today -"old" including tool files');
   });
 });
 

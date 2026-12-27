@@ -109,6 +109,8 @@ pub struct Outcome {
     /// Best first.
     pub found: Vec<Found>,
     pub total: usize,
+    /// Further matches left out because they belong to programs.
+    pub tool_files: usize,
     pub chips: Vec<Chip>,
     pub terms: Vec<String>,
     pub similar: bool,
@@ -288,6 +290,7 @@ impl Index {
         let mut outcome = Outcome {
             found: Vec::new(),
             total: 0,
+            tool_files: 0,
             chips,
             terms: query.terms.clone(),
             similar: false,
@@ -298,6 +301,7 @@ impl Index {
         };
         let matches = query::run(&tree, &query, &known, &scopes, MAX_RESULTS, cancel)?;
         outcome.total = matches.total;
+        outcome.tool_files = matches.tool_files;
         outcome.similar = matches.similar;
         let mut folders: HashMap<u32, Arc<Path>> = HashMap::new();
         outcome.found = matches
