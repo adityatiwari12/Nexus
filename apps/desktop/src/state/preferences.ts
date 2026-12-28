@@ -22,10 +22,11 @@ export interface SavedSearch {
 }
 
 const MAX_SAVED_SEARCHES = 50;
+export const MAX_PINS = 50;
 /** Folders whose view is remembered. The ones set longest ago are forgotten first. */
 export const MAX_VIEW_MODES = 500;
 /** Longer than any path Windows accepts. */
-const MAX_VIEW_KEY = 32_767;
+const MAX_PATH = 32_767;
 export const MAX_SAVED_LENGTH = 512;
 export const MAX_COLLECTION_NAME = 60;
 
@@ -56,6 +57,8 @@ interface Saved {
   sidebarWidth: number;
   columns: Record<Column, number>;
   searches: Collection[];
+  /** Paths of the folders kept in the sidebar. */
+  pins: string[];
   /** Views other than details, newest last. */
   viewModes: [ViewKey, ViewMode][];
 }
@@ -72,6 +75,9 @@ interface Preferences extends Saved {
   /** Without `next`, forgets the collection. */
   changeCollection: (collection: SavedSearch, next: Collection | null) => void;
   moveCollection: (collection: SavedSearch, step: 1 | -1) => void;
+  /** Keeps a folder in the sidebar, or takes it out again. */
+  togglePin: (path: string) => void;
+  movePin: (path: string, step: 1 | -1) => void;
 }
 
 const DEFAULTS: Saved = {
@@ -81,6 +87,7 @@ const DEFAULTS: Saved = {
   sidebarWidth: SIDEBAR.initial,
   columns: COLUMN_WIDTHS,
   searches: [...FIRST_COLLECTIONS],
+  pins: [],
   viewModes: [],
 };
 
@@ -90,6 +97,29 @@ function within(value: unknown, { min, max }: { min: number; max: number }, fall
 
 export function sameSearch(a: SavedSearch, b: SavedSearch): boolean {
   return a.text === b.text && a.scope === b.scope;
+}
+
+/** Windows ignores case in paths. */
+export function samePath(a: string, b: string): boolean {
+  return a.toLowerCase() === b.toLowerCase();
+}
+
+/** The list with one item a place further up or down, if there is such a place. */
+function shifted<T>(list: T[], from: number, step: 1 | -1): T[] {
+  const item = list[from];
+  const to = from + step;
+  if (item === undefined || to < 0 || to >= list.length) return list;
+  return list.toSpliced(from, 1).toSpliced(to, 0, item);
+}
+
+function readPins(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const pins: string[] = [];
+  for (const path of value.slice(0, MAX_PINS) as unknown[]) {
+    if (typeof path !== "string" || !path.trim() || path.length > MAX_PATH) continue;
+    if (!pins.some((pin) => samePath(pin, path))) pins.push(path);
+  }
+  return pins;
 }
 
 function readSearches(value: unknown): Collection[] {
@@ -119,7 +149,7 @@ function readViewModes(value: unknown): Saved["viewModes"] {
     if (!Array.isArray(item)) continue;
     const [key, saved] = item as unknown[];
     const mode = VIEW_MODES.find((candidate) => candidate === saved);
-    if (typeof key !== "string" || !key || key.length > MAX_VIEW_KEY) continue;
+    if (typeof key !== "string" || !key || key.length > MAX_PATH) continue;
     if (mode && mode !== "details") known.set(key, mode);
   }
   return [...known];
@@ -151,6 +181,7 @@ export function readPreferences(stored: unknown): Saved {
       size: width("size"),
     },
     searches: readSearches(saved.searches),
+    pins: readPins(saved.pins),
     viewModes: readViewModes(saved.viewModes),
   };
 }
@@ -200,10 +231,20 @@ export const usePreferences = create<Preferences>()(
       moveCollection: (collection, step) => {
         set(({ searches }) => {
           const from = searches.findIndex((saved) => sameSearch(saved, collection));
-          const moved = searches[from];
-          const to = from + step;
-          if (!moved || to < 0 || to >= searches.length) return {};
-          return { searches: searches.toSpliced(from, 1).toSpliced(to, 0, moved) };
+          return { searches: shifted(searches, from, step) };
+        });
+      },
+      togglePin: (path) => {
+        set(({ pins }) => {
+          const others = pins.filter((pin) => !samePath(pin, path));
+          if (others.length < pins.length) return { pins: others };
+          return { pins: [...pins, path].slice(-MAX_PINS) };
+        });
+      },
+      movePin: (path, step) => {
+        set(({ pins }) => {
+          const from = pins.findIndex((pin) => samePath(pin, path));
+          return { pins: shifted(pins, from, step) };
         });
       },
     }),

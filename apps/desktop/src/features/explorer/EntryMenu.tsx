@@ -2,6 +2,7 @@ import { contextParts as Menu } from "../../components/menu";
 import type { Entry } from "../../ipc/types";
 import { useExplorer, useIndex, useTabs } from "../../state/context";
 import { pathOf, type ReadyFolder, routeTo } from "../../state/explorer";
+import { samePath, usePreferences } from "../../state/preferences";
 import { coverageOf } from "../../state/searchIndex";
 import { FolderItems, SelectionItems, useShellAction } from "./FileCommands";
 import { ViewItems } from "./ViewItems";
@@ -68,6 +69,7 @@ export function EntryMenu({ folder, entry, onPreview, onSetSource }: EntryMenuPr
           Open in new tab
         </Menu.Item>
       )}
+      {entry.kind === "directory" && <PinItem path={pathOf(folder, entry)} />}
       {folder.layout !== "folder" && (
         <Menu.Item onSelect={() => void reveal(entry.folder ?? "", entry.name)}>
           Show in folder
@@ -93,6 +95,20 @@ export function EntryMenu({ folder, entry, onPreview, onSetSource }: EntryMenuPr
         Copy path
       </Menu.Item>
     </>
+  );
+}
+
+function PinItem({ path }: { path: string }) {
+  const pinned = usePreferences((s) => s.pins.some((pin) => samePath(pin, path)));
+  const toggle = usePreferences((s) => s.togglePin);
+  return (
+    <Menu.Item
+      onSelect={() => {
+        toggle(path);
+      }}
+    >
+      {pinned ? "Unpin from sidebar" : "Pin to sidebar"}
+    </Menu.Item>
   );
 }
 
@@ -142,6 +158,8 @@ export function FolderMenu({ folder }: { folder: ReadyFolder }) {
   return (
     <>
       <FolderItems menu={Menu} />
+      <Menu.Separator />
+      <PinItem path={folder.info.path} />
       <SearchItems path={folder.info.path} />
       <Menu.Separator />
       <Menu.Item shortcut="F5" onSelect={() => void refresh()}>

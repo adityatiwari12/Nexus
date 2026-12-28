@@ -17,15 +17,25 @@ interface ItemProps extends Omit<ComponentProps<"button">, "onClick"> {
 }
 
 export function Item(props: ItemProps) {
-  const { icon: Icon, label, active, collapsed, onClick, unavailable, waiting, drop, ...rest } =
-    props;
+  const {
+    icon: Icon,
+    label,
+    title = label,
+    active,
+    collapsed,
+    onClick,
+    unavailable,
+    waiting,
+    drop,
+    ...rest
+  } = props;
   return (
     <button
       {...rest}
       type="button"
       aria-current={active ? "page" : undefined}
       aria-label={waiting ? `${label}, ${waiting.label}` : label}
-      title={unavailable ?? waiting?.label ?? label}
+      title={unavailable ?? waiting?.label ?? title}
       disabled={unavailable !== undefined}
       data-drop={unavailable === undefined ? drop : undefined}
       onClick={onClick}

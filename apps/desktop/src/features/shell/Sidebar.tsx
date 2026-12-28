@@ -7,8 +7,9 @@ import {
   useExplorer,
   useExplorerStore,
 } from "../../state/context";
-import { sameSearch, SIDEBAR, usePreferences } from "../../state/preferences";
+import { samePath, sameSearch, SIDEBAR, usePreferences } from "../../state/preferences";
 import { CollectionItem } from "./CollectionItem";
+import { PinnedItem } from "./PinnedItem";
 import { Item } from "./SidebarItem";
 import { openSearch } from "../search/focus";
 import { KNOWN_FOLDERS, VOLUME_ICONS, volumeName } from "./places";
@@ -48,6 +49,7 @@ export function Sidebar({ places, collapsed, showActivity, showSettings, showAbo
   const showStorage = useExplorer((s) => s.showStorage);
   const waiting = useDownloads((s) => s.status?.waiting) ?? 0;
   const searches = usePreferences((s) => s.searches);
+  const pins = usePreferences((s) => s.pins);
   const current = route?.kind === "search" ? { ...route, text: route.text.trim() } : null;
   const saved = current && searches.find((item) => sameSearch(item, current));
 
@@ -96,6 +98,18 @@ export function Sidebar({ places, collapsed, showActivity, showSettings, showAbo
           collapsed={collapsed}
           onClick={() => void showStorage()}
         />
+        {pins.length > 0 && (
+          <Group title="Pinned" collapsed={collapsed}>
+            {pins.map((path) => (
+              <PinnedItem
+                key={path}
+                path={path}
+                active={currentPath !== null && samePath(currentPath, path)}
+                collapsed={collapsed}
+              />
+            ))}
+          </Group>
+        )}
         {searches.length > 0 && (
           <Group title="Collections" collapsed={collapsed}>
             {searches.map((item) => (

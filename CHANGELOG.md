@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Pin folders to the sidebar: right-click a folder, or the empty space in it, and choose **Pin to sidebar**. Pinned folders can be reordered and take dropped files
+
 ## 0.3.0 - 2026-12-27
 
 ### Added

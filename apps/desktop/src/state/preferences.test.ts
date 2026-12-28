@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   COLUMN_WIDTHS,
   FIRST_COLLECTIONS,
+  MAX_PINS,
   MAX_VIEW_MODES,
   readPreferences,
   usePreferences,
@@ -19,6 +20,7 @@ describe("readPreferences", () => {
         sidebarWidth: 200,
         columns: COLUMN_WIDTHS,
         searches: FIRST_COLLECTIONS,
+        pins: [],
         viewModes: [],
       });
     },
@@ -32,6 +34,11 @@ describe("readPreferences", () => {
     });
     expect(saved.searches).toEqual([search, { ...older, name: "" }]);
     expect(readPreferences({ searches: [] }).searches).toEqual([]);
+  });
+
+  it("keeps pinned folders once each and drops anything else in their place", () => {
+    const pins = ["D:\\Work", "d:\\work", "", 3, null, "C:\\"];
+    expect(readPreferences({ pins }).pins).toEqual(["D:\\Work", "C:\\"]);
   });
 
   it("rejects sizes that would make the interface unusable", () => {
@@ -49,6 +56,26 @@ describe("readPreferences", () => {
     ]);
     expect(viewModeOf(saved, "d:\\a")).toBe("large");
     expect(viewModeOf(saved, "__proto__")).toBe("details");
+  });
+});
+
+describe("pins", () => {
+  it("adds, orders and removes folders whatever the case of their path", () => {
+    usePreferences.setState({ pins: [] });
+    const { togglePin, movePin } = usePreferences.getState();
+    const pins = () => usePreferences.getState().pins;
+    togglePin("D:\\A");
+    togglePin("D:\\B");
+    movePin("d:\\b", -1);
+    expect(pins()).toEqual(["D:\\B", "D:\\A"]);
+    movePin("D:\\B", -1);
+    movePin("D:\\unknown", 1);
+    expect(pins()).toEqual(["D:\\B", "D:\\A"]);
+    togglePin("d:\\a");
+    expect(pins()).toEqual(["D:\\B"]);
+    for (let i = 0; i < MAX_PINS; i++) togglePin(`D:\\${i}`);
+    expect(pins()).toHaveLength(MAX_PINS);
+    usePreferences.setState({ pins: [] });
   });
 });
 

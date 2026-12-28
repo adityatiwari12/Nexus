@@ -17,7 +17,7 @@ const host = {
 const downloads = "C:\\Users\\t\\Downloads";
 
 beforeEach(() => {
-  usePreferences.setState({ viewModes: [] });
+  usePreferences.setState({ viewModes: [], pins: [] });
   api = new FakeApi();
   api.folders.set(downloads, [
     makeEntry(0, { name: "Work", kind: "directory", extension: "", size: null }),
@@ -479,6 +479,40 @@ describe("App", () => {
     await user.pointer({ keys: "[MouseRight]", target: screen.getByText("file-2.txt") });
     expect(await screen.findByRole("menuitem", { name: "Copy path" })).toBeTruthy();
     expect(screen.queryByRole("menuitem", { name: /Open in new tab/ })).toBeNull();
+  });
+
+  it("pins folders to the sidebar, opens, orders and unpins them", async () => {
+    const user = await openDownloads();
+    const nav = screen.getByRole("navigation", { name: "Places" });
+    const choose = async (target: Element, command: string) => {
+      await user.pointer({ target, keys: "[MouseRight]" });
+      await user.click(await screen.findByRole("menuitem", { name: command }));
+    };
+    expect(within(nav).queryByRole("group", { name: "Pinned" })).toBeNull();
+    await choose(await screen.findByText("Work"), "Pin to sidebar");
+    const group = within(nav).getByRole("group", { name: "Pinned" });
+    const pin = within(group).getByRole("button", { name: "Work" });
+    expect(pin.title).toBe(`${downloads}\\Work`);
+    expect(pin.dataset.drop).toBe(`${downloads}\\Work`);
+
+    await user.click(pin);
+    const empty = await screen.findByText("This folder is empty");
+    expect(pin.getAttribute("aria-current")).toBe("page");
+    await user.pointer({ target: empty, keys: "[MouseRight]" });
+    expect(await screen.findByRole("menuitem", { name: "Unpin from sidebar" })).toBeTruthy();
+    await user.keyboard("{Escape}");
+
+    act(() => {
+      usePreferences.getState().togglePin(downloads);
+    });
+    const names = () => within(group).getAllByRole("button").map((item) => item.textContent);
+    expect(names()).toEqual(["Work", "Downloads"]);
+    await choose(pin, "Move down");
+    expect(names()).toEqual(["Downloads", "Work"]);
+    await choose(pin, "Open in new tab");
+    expect(screen.getAllByRole("tab")).toHaveLength(2);
+    await choose(pin, "Unpin from sidebar");
+    expect(names()).toEqual(["Downloads"]);
   });
 
   it("resizes a column from the keyboard within limits", async () => {

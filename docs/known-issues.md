@@ -12,6 +12,7 @@ For version 0.3.0. Nexus is young: keep backups of files that matter.
 - Folders with the same name can't be merged. Keep both, replace or skip.
 - Items whose path has 260 or more characters can't go to the Recycle Bin, only be deleted permanently.
 - Copies don't keep the creation date, and copied folders don't keep their dates.
+- A pinned folder that is renamed or moved stays in the sidebar under its old path. Unpin it and pin it again.
 - Folders on removable and network drives refresh only with F5.
 - Network drives, FAT and exFAT have not been tested with real devices.
 - Commands that other programs add to the context menu are only in Explorer.

@@ -151,6 +151,10 @@ Example: WhatsApp image from 24th December → Source: WhatsApp; Type: Images; D
 - A result that was found by its text comes after all matching names and shows the passage after its name, starting just before the match.
 - Distinguish no results, partial index, content pending, disconnected volume, inaccessible result, search canceled. Offer practical recovery.
 
+### Pinned folders
+
+Folders the user pins stand in a Pinned group of the sidebar, before Collections, Folders and Drives. The group is absent while empty. Pin and unpin from the menu of a folder; open in a new tab, reorder and unpin from the menu of the pin. The tooltip has the full path, and files can be dropped on a pin. A pin is only a path: unpinning never touches the folder.
+
 ### Smart collections
 
 Dynamic filtered views, never physical directories. Same file may appear in several without duplication. Pin, reorder, rename, save/edit filters. Indicate confirmed, inferred or unknown source confidence in inspector.

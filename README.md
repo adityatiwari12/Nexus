@@ -14,6 +14,7 @@ A local-first file explorer for Windows, built with Rust, Tauri 2 and React.
 - If you turn it on, see which app or site your downloads came from, and let rules suggest folders for them or move them. Guesses are marked as such, files are never replaced, and every move can be undone
 - Five views, from a table to extra large icons, remembered for each folder. Images and videos show a picture, and videos their length
 - Quick Look: press Space to see PDF pages, images, text and documents without opening them
+- Folders you pin to the sidebar
 - Collections: searches you keep in the sidebar, with results that update while files change
 - What takes up space in your searchable places, and files that exist more than once. Nexus compares their content and removes nothing by itself
 - A filter for the names in the current folder
